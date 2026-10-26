@@ -147,6 +147,7 @@ class BookingController extends Controller
                 }
             } catch (\Throwable $e) {}
         } elseif ($request->status === 'cancelled') {
+            app(BookingCancellationService::class)->cancel($booking, false);
             $message = 'Booking rejected and cancelled.';
             try {
                 $emailToSend = $booking->guest_email ?: $booking->user?->email;
@@ -328,6 +329,7 @@ class BookingController extends Controller
             $email = $booking->guest_email ?: $booking->user?->email;
             if ($coupon && $coupon->isValidNow() && !$coupon->hasBeenUsedBy($booking->user, $email)) {
                 $discountAmount = $coupon->calculateDiscount((float) $finalAmount);
+                $finalAmount = max(0, $finalAmount - $discountAmount);
                 session(['pay_balance_coupon' => $coupon->code, 'pay_balance_discount' => $discountAmount]);
             }
         } else {
@@ -355,6 +357,7 @@ class BookingController extends Controller
     {
         $booking = Booking::findOrFail($id);
         $booking->status = 'confirmed';
+        $booking->expires_at = null;
 
         if (session()->has('pay_balance_coupon')) {
             $couponCode = session('pay_balance_coupon');

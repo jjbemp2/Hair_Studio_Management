@@ -489,9 +489,7 @@ class HairstylistPortalController extends Controller
 
         $user = $this->getOrCreateUser($request);
         
-        if ($user) {
-            $this->syncAdminBookingTotals($user->email);
-        }
+        $this->syncPendingApprovalTotals($user);
 
         $this->createBookingRecord($user, 'pending_approval');
         session(['stylist_booking.completed' => true]);
@@ -526,6 +524,36 @@ class HairstylistPortalController extends Controller
     private function isAdminBookingSession(): bool
     {
         return !empty(session('stylist_booking.guest.is_admin_booking'));
+    }
+
+    private function syncPendingApprovalTotals(?User $user): void
+    {
+        $rawTotal = $this->calculateTotal();
+        $total = $rawTotal;
+        $packageHoursUsed = 0;
+        $duration = (float) session('stylist_booking.duration', 0);
+        $type = session('stylist_booking.type', 'hourly');
+
+        $amendPricing = $this->resolveAmendPricing($user);
+        if ($amendPricing) {
+            $total = $amendPricing['amount_due'];
+            $packageHoursUsed = $amendPricing['package_hours_used'];
+        } elseif ($user && $duration > 0) {
+            $packageBalance = (float) $user->package_balance;
+            if ($packageBalance > 0) {
+                $packageHoursUsed = min($packageBalance, $duration);
+                $remainingDuration = $duration - $packageHoursUsed;
+                $unitPrice = $duration > 0 ? ($total / $duration) : 0;
+                $total = round($unitPrice * $remainingDuration, 2);
+            }
+        }
+
+        $total = max(0, $total);
+
+        session([
+            'stylist_booking.final_total' => $total,
+            'stylist_booking.package_hours_used' => $packageHoursUsed,
+        ]);
     }
 
     private function syncAdminBookingTotals(string $customerEmail): void

@@ -68,6 +68,9 @@
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <span class="text-muted small">{{ $bookings->count() }} record(s)</span>
                                 @if(auth()->user()?->canManageChairBookings())
+                                    <a href="{{ route('bookings.calendar') }}" class="btn btn-outline-dark btn-sm">
+                                        <i class="fe fe-calendar"></i> Calendar View
+                                    </a>
                                     <button type="button" class="btn btn-sm px-3" style="background:#c6a34d; color:#fff; font-weight:600;" data-bs-toggle="modal" data-bs-target="#studioHireModal">
                                         <i class="fe fe-home"></i> Create Studio Hire
                                     </button>

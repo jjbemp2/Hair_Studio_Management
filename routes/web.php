@@ -86,6 +86,8 @@ Route::middleware(['auth', 'staff'])->group(function () {
     Route::post('/permissions/delete/{id}', [PermissionController::class, 'destroy'])->name('permissions.destroy');
     // Bookings Management CRUD Routes
     Route::get('/bookings', [BookingController::class, 'index'])->name('bookings.index');
+    Route::get('/bookings/calendar', [BookingController::class, 'calendar'])->name('bookings.calendar');
+    Route::get('/bookings/calendar/events', [BookingController::class, 'calendarEvents'])->name('bookings.calendar.events');
     Route::post('/bookings/studio-hire', [BookingController::class, 'storeStudioHire'])->name('bookings.studio_hire.store');
     Route::get('/bookings/{id}', [BookingController::class, 'show'])->name('bookings.show');
     Route::post('/bookings/update-status/{id}', [BookingController::class, 'updateStatus'])->name('bookings.update_status');
@@ -103,6 +105,10 @@ Route::get('/stylist/bookings/{id}/pay', [BookingController::class, 'payBalance'
 Route::post('/stylist/coupon/apply', [\App\Http\Controllers\CouponController::class, 'apply'])->name('stylist.coupon.apply');
 Route::post('/stylist/bookings/{id}/pay/intent', [BookingController::class, 'processBalancePayment'])->name('stylist.bookings.pay.intent');
 Route::get('/stylist/bookings/{id}/pay/success', [BookingController::class, 'balancePaymentSuccess'])->name('stylist.bookings.pay.success');
+
+// Public tokenized ICS calendar feed for Google Calendar & Outlook sync
+Route::get('/bookings/calendar/feed/{token}.ics', [BookingController::class, 'calendarIcsFeed'])
+    ->name('bookings.calendar.ics');
 
 require __DIR__.'/auth.php';
 

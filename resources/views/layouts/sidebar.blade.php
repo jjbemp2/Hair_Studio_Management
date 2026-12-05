@@ -36,8 +36,8 @@
 
                 @if(Auth::user()->canManageChairBookings())
                 <li class="slide">
-                    <a class="sidenav-menu-item {{ Route::is('bookings*') ? 'active' : '' }}" href="{{ route('bookings.index') }}">
-                        <i class="side-menu__icon fe fe-calendar"></i>
+                    <a class="sidenav-menu-item {{ Route::is('bookings.index') || Route::is('bookings.show') ? 'active' : '' }}" href="{{ route('bookings.index') }}">
+                        <i class="side-menu__icon fe fe-list"></i>
                         <span class="side-menu__label">Bookings</span>
                         @php
                             $pendingCount = \App\Models\Booking::where('status', 'pending_approval')->count();
@@ -45,6 +45,12 @@
                         @if($pendingCount > 0)
                             <span class="badge bg-danger rounded-pill ms-auto">{{ $pendingCount }}</span>
                         @endif
+                    </a>
+                </li>
+                <li class="slide">
+                    <a class="sidenav-menu-item {{ Route::is('bookings.calendar*') ? 'active' : '' }}" href="{{ route('bookings.calendar') }}">
+                        <i class="side-menu__icon fe fe-calendar"></i>
+                        <span class="side-menu__label">Booking Calendar</span>
                     </a>
                 </li>
                 @endif

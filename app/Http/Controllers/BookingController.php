@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\Chair;
 use App\Models\User;
 use App\Services\BookingCancellationService;
 use Carbon\Carbon;
@@ -52,6 +53,176 @@ class BookingController extends Controller
             ->get();
 
         return view('admin.bookings.index', compact('bookings', 'dateMode', 'bookingType', 'startDate', 'endDate'));
+    }
+
+    /**
+     * Visual Calendar View for Chair Bookings & Full Studio Hire.
+     */
+    public function calendar()
+    {
+        $chairs = Chair::orderBy('name')->get(['id', 'name']);
+        $feedUrl = route('bookings.calendar.ics', ['token' => self::calendarFeedToken()]);
+
+        return view('admin.bookings.calendar', compact('chairs', 'feedUrl'));
+    }
+
+    public static function calendarFeedToken(): string
+    {
+        return substr(hash_hmac('sha256', 'elade-studio-calendar-feed', (string) config('app.key')), 0, 32);
+    }
+
+    /**
+     * Public tokenized iCalendar (.ics) feed for Google Calendar & Outlook.
+     */
+    public function calendarIcsFeed(string $token)
+    {
+        if (!hash_equals(self::calendarFeedToken(), $token)) {
+            abort(403, 'Invalid calendar feed token.');
+        }
+
+        $bookings = Booking::with(['user:id,name,email,mobile', 'chairs:id,name'])
+            ->whereNotIn('status', ['cancelled', 'cancelled_late_response'])
+            ->where('end_datetime', '>=', now()->subDays(30))
+            ->orderBy('start_datetime')
+            ->get();
+
+        $tz = config('app.timezone');
+        $lines = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//Elade Studio//Booking Calendar//EN',
+            'CALSCALE:GREGORIAN',
+            'METHOD:PUBLISH',
+            'X-WR-CALNAME:Elade Studio Bookings',
+            'X-WR-TIMEZONE:' . $tz,
+        ];
+
+        $escape = static fn (string $v): string => str_replace(
+            ["\\", ";", ",", "\r\n", "\n", "\r"],
+            ["\\\\", "\\;", "\\,", "\\n", "\\n", "\\n"],
+            $v
+        );
+
+        foreach ($bookings as $b) {
+            if (!$b->start_datetime || !$b->end_datetime) {
+                continue;
+            }
+            $customer = $b->user->name ?? ($b->guest_name ?? 'Guest');
+            $email = $b->user->email ?? ($b->guest_email ?? '—');
+            $phone = $b->user->mobile ?? ($b->guest_phone ?? '—');
+            $space = $b->isStudioHire()
+                ? 'Full Studio Hire'
+                : ($b->chairs->pluck('name')->implode(', ') ?: 'Chair');
+            $status = ucwords(str_replace('_', ' ', $b->status));
+            $amount = '£' . number_format((float) $b->total_amount, 2);
+
+            $summary = $escape("{$space} — {$customer} ({$status})");
+            $description = $escape(
+                "Booking #{$b->id}\n"
+                . "Customer: {$customer}\n"
+                . "Email: {$email}\n"
+                . "Phone: {$phone}\n"
+                . "Space: {$space}\n"
+                . "Status: {$status}\n"
+                . "Amount: {$amount}"
+            );
+
+            $dtStart = $b->start_datetime->copy()->utc()->format('Ymd\THis\Z');
+            $dtEnd = $b->end_datetime->copy()->utc()->format('Ymd\THis\Z');
+            $dtStamp = ($b->updated_at ?? $b->created_at ?? now())->copy()->utc()->format('Ymd\THis\Z');
+
+            $lines[] = 'BEGIN:VEVENT';
+            $lines[] = "UID:booking-{$b->id}@eladestudio.com";
+            $lines[] = "DTSTAMP:{$dtStamp}";
+            $lines[] = "DTSTART:{$dtStart}";
+            $lines[] = "DTEND:{$dtEnd}";
+            $lines[] = "SUMMARY:{$summary}";
+            $lines[] = "DESCRIPTION:{$description}";
+            $lines[] = 'LOCATION:Elade Studio\, 4-10 North Road\, London N7 9EY';
+            $lines[] = 'STATUS:' . (in_array($b->status, ['confirmed', 'completed'], true) ? 'CONFIRMED' : 'TENTATIVE');
+            $lines[] = 'END:VEVENT';
+        }
+
+        $lines[] = 'END:VCALENDAR';
+        $ics = implode("\r\n", $lines) . "\r\n";
+
+        return response($ics, 200, [
+            'Content-Type' => 'text/calendar; charset=utf-8',
+            'Content-Disposition' => 'inline; filename="elade-bookings.ics"',
+            'Cache-Control' => 'no-cache, must-revalidate',
+        ]);
+    }
+
+    /**
+     * JSON feed for FullCalendar.
+     */
+    public function calendarEvents(Request $request)
+    {
+        $start = $request->input('start') ? Carbon::parse($request->input('start')) : now()->startOfMonth();
+        $end = $request->input('end') ? Carbon::parse($request->input('end')) : now()->endOfMonth();
+        $bookingType = $request->input('booking_type', 'all');
+        $chairId = $request->input('chair_id');
+        $status = $request->input('status', 'active');
+
+        $query = Booking::with(['user:id,name,email,mobile', 'chairs:id,name'])
+            ->ofType($bookingType)
+            ->where('start_datetime', '<', $end)
+            ->where('end_datetime', '>', $start);
+
+        if ($status === 'active') {
+            $query->whereNotIn('status', ['cancelled', 'cancelled_late_response']);
+        } elseif ($status !== 'all') {
+            $query->where('status', $status);
+        }
+
+        if ($chairId) {
+            $query->whereHas('chairs', fn ($q) => $q->where('chairs.id', $chairId));
+        }
+
+        $tz = config('app.timezone');
+        $events = $query->get()->map(function (Booking $b) use ($tz) {
+            $customer = $b->user->name ?? ($b->guest_name ?? 'Guest');
+            $chairsLabel = $b->isStudioHire()
+                ? 'Full Studio Hire'
+                : ($b->chairs->pluck('name')->implode(', ') ?: 'Chair');
+
+            [$bg, $border, $text] = match (true) {
+                $b->isStudioHire() => ['#fdf2f2', '#461111', '#461111'],
+                $b->status === 'confirmed' || $b->status === 'completed' => ['#eaf7ef', '#2e7d32', '#1b5e20'],
+                $b->status === 'pending_approval' => ['#fff4e5', '#e67e22', '#b95000'],
+                $b->status === 'pending_payment' => ['#eaf4fc', '#3498db', '#1565c0'],
+                default => ['#f4f4f5', '#7f8c8d', '#3f3f46'],
+            };
+
+            return [
+                'id' => $b->id,
+                'title' => "{$chairsLabel} — {$customer}",
+                'start' => optional($b->start_datetime)->copy()->timezone($tz)->toIso8601String(),
+                'end' => optional($b->end_datetime)->copy()->timezone($tz)->toIso8601String(),
+                'backgroundColor' => $bg,
+                'borderColor' => $border,
+                'textColor' => $text,
+                'extendedProps' => [
+                    'booking_id' => $b->id,
+                    'customer' => $customer,
+                    'email' => $b->user->email ?? ($b->guest_email ?? '—'),
+                    'phone' => $b->user->mobile ?? ($b->guest_phone ?? '—'),
+                    'space' => $chairsLabel,
+                    'is_studio_hire' => $b->isStudioHire(),
+                    'status' => ucwords(str_replace('_', ' ', $b->status)),
+                    'amount' => '£' . number_format((float) $b->total_amount, 2),
+                    'duration' => $b->duration_hours . ' hrs',
+                    'usage_time' => optional($b->start_datetime)->copy()->timezone($tz)->format('D, d M Y · h:i A')
+                        . ' – ' . optional($b->end_datetime)->copy()->timezone($tz)->format('h:i A'),
+                    'paid_at' => $b->paid_at
+                        ? $b->paid_at->copy()->timezone($tz)->format('d M Y, h:i A')
+                        : 'Unpaid',
+                    'show_url' => route('bookings.show', $b->id),
+                ],
+            ];
+        });
+
+        return response()->json($events);
     }
 
     /**

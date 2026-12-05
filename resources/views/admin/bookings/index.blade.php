@@ -13,6 +13,29 @@
     .bookings-toolbar .card-title {
         margin: 0;
     }
+    .bookings-filter-bar {
+        background: #faf8f5;
+        border: 1px solid #eae2d5;
+        border-radius: 10px !important;
+        padding: 1rem 1.15rem;
+        margin-bottom: 1.25rem;
+    }
+    #basic-datatable th,
+    #basic-datatable td {
+        padding: 0.6rem 0.55rem !important;
+        font-size: 0.82rem;
+        vertical-align: middle;
+        white-space: normal;
+    }
+    #basic-datatable th {
+        font-size: 0.72rem;
+        letter-spacing: 0.4px;
+    }
+    #basic-datatable .btn-sm {
+        padding: 0.28rem 0.45rem;
+        font-size: 0.72rem;
+        white-space: nowrap;
+    }
 </style>
 @endsection
 
@@ -53,45 +76,47 @@
                         </div>
                     </div>
                     <div class="card-body">
-                        <form method="GET" action="{{ route('bookings.index') }}" class="row g-2 align-items-end mb-4 p-3 rounded border" style="background: #faf8f5;">
-                            <div class="col-md-3">
-                                <label class="form-label small fw-bold text-muted text-uppercase mb-1">Filter By Date Type</label>
-                                <select name="date_mode" class="form-select form-select-sm">
-                                    <option value="usage" {{ ($dateMode ?? 'usage') === 'usage' ? 'selected' : '' }}>Actual Usage Date</option>
-                                    <option value="payment" {{ ($dateMode ?? 'usage') === 'payment' ? 'selected' : '' }}>Payment Date</option>
-                                </select>
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label small fw-bold text-muted text-uppercase mb-1">From Date</label>
-                                <input type="date" name="start_date" class="form-control form-control-sm" value="{{ $startDate ?? '' }}">
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label small fw-bold text-muted text-uppercase mb-1">To Date</label>
-                                <input type="date" name="end_date" class="form-control form-control-sm" value="{{ $endDate ?? '' }}">
-                            </div>
-                            <div class="col-md-3 d-flex flex-wrap gap-2">
-                                <button type="submit" class="btn btn-sm btn-dark">Filter</button>
-                                <a href="{{ route('bookings.index', ['date_mode' => 'payment', 'start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]) }}" class="btn btn-sm btn-outline-success">Paid Today</a>
-                                <a href="{{ route('bookings.index', ['date_mode' => 'usage', 'start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]) }}" class="btn btn-sm btn-outline-secondary">Used Today</a>
-                                @if(!empty($startDate) || !empty($endDate))
-                                    <a href="{{ route('bookings.index') }}" class="btn btn-sm btn-link text-danger text-decoration-none">Reset</a>
-                                @endif
+                        <form method="GET" action="{{ route('bookings.index') }}" class="bookings-filter-bar">
+                            <div class="row g-2 align-items-end">
+                                <div class="col-lg-3 col-md-4">
+                                    <label class="form-label small fw-bold text-muted text-uppercase mb-1">Filter By Date Type</label>
+                                    <select name="date_mode" class="form-select form-select-sm">
+                                        <option value="usage" {{ ($dateMode ?? 'usage') === 'usage' ? 'selected' : '' }}>Actual Usage Date</option>
+                                        <option value="payment" {{ ($dateMode ?? 'usage') === 'payment' ? 'selected' : '' }}>Payment Date</option>
+                                    </select>
+                                </div>
+                                <div class="col-lg-2 col-md-4">
+                                    <label class="form-label small fw-bold text-muted text-uppercase mb-1">From Date</label>
+                                    <input type="date" name="start_date" class="form-control form-control-sm" value="{{ $startDate ?? '' }}">
+                                </div>
+                                <div class="col-lg-2 col-md-4">
+                                    <label class="form-label small fw-bold text-muted text-uppercase mb-1">To Date</label>
+                                    <input type="date" name="end_date" class="form-control form-control-sm" value="{{ $endDate ?? '' }}">
+                                </div>
+                                <div class="col-lg-5 col-md-12 d-flex flex-wrap gap-2 justify-content-lg-end">
+                                    <button type="submit" class="btn btn-sm btn-dark px-3">Filter</button>
+                                    <a href="{{ route('bookings.index', ['date_mode' => 'payment', 'start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]) }}" class="btn btn-sm btn-outline-success">Paid Today</a>
+                                    <a href="{{ route('bookings.index', ['date_mode' => 'usage', 'start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]) }}" class="btn btn-sm btn-outline-secondary">Used Today</a>
+                                    @if(!empty($startDate) || !empty($endDate))
+                                        <a href="{{ route('bookings.index') }}" class="btn btn-sm btn-outline-danger">Reset</a>
+                                    @endif
+                                </div>
                             </div>
                         </form>
 
                         <div class="table-responsive" id="dt-wrapper">
-                            <table class="table table-bordered border-bottom" id="basic-datatable">
+                            <table class="table table-bordered border-bottom w-100" id="basic-datatable">
                                 <thead>
                                     <tr>
-                                        <th class="wd-10p border-bottom-0">ID</th>
-                                        <th class="wd-10p border-bottom-0">Stylist</th>
-                                        <th class="wd-20p border-bottom-0">Usage Date &amp; Time</th>
-                                        <th class="wd-15p border-bottom-0">Payment Date</th>
-                                        <th class="wd-10p border-bottom-0">Duration</th>
-                                        <th class="wd-10p border-bottom-0">Amount</th>
-                                        <th class="wd-10p border-bottom-0">Chairs</th>
-                                        <th class="wd-15p border-bottom-0">Status</th>
-                                        <th class="wd-15p border-bottom-0">Actions</th>
+                                        <th class="border-bottom-0">ID</th>
+                                        <th class="border-bottom-0">Stylist</th>
+                                        <th class="border-bottom-0">Usage Date &amp; Time</th>
+                                        <th class="border-bottom-0">Payment Date</th>
+                                        <th class="border-bottom-0">Duration</th>
+                                        <th class="border-bottom-0">Amount</th>
+                                        <th class="border-bottom-0">Chairs</th>
+                                        <th class="border-bottom-0">Status</th>
+                                        <th class="border-bottom-0">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>

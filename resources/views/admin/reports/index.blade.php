@@ -37,13 +37,22 @@
         letter-spacing: 1px;
     }
     .kpi-card.is-active {
-        border: 1.5px solid #121212;
-        box-shadow: 0 8px 24px rgba(18, 18, 18, 0.08);
+        border-color: #c6a34d;
+        border-top: 3px solid #121212;
+        box-shadow: 0 10px 28px rgba(18, 18, 18, 0.08);
     }
     .kpi-sub {
         font-size: 0.78rem;
         color: #776b5d;
         margin-top: 0.35rem;
+    }
+    .report-filter-card {
+        background: #fff;
+        border-radius: 14px;
+        border: 1px solid #eae2d5;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.03);
+        padding: 1.15rem 1.25rem;
+        margin-bottom: 1.5rem;
     }
     .date-mode-pills {
         display: inline-flex;
@@ -54,13 +63,14 @@
         gap: 4px;
     }
     .date-mode-pill {
-        padding: 0.45rem 0.95rem;
+        padding: 0.42rem 0.9rem;
         border-radius: 7px;
-        font-size: 0.82rem;
+        font-size: 0.8rem;
         font-weight: 600;
         color: #5c5144;
         text-decoration: none;
         transition: all 0.15s ease;
+        white-space: nowrap;
     }
     .date-mode-pill:hover {
         color: #121212;
@@ -68,6 +78,28 @@
     .date-mode-pill.active {
         background: #121212;
         color: #fff;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    }
+    .report-card {
+        background: #fff;
+        border-radius: 14px;
+        border: 1px solid #eae2d5;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.03);
+    }
+    .report-card .card-header {
+        background: transparent;
+        padding: 1.15rem 1.35rem 0.35rem;
+        display: block !important;
+    }
+    .report-card .card-title {
+        font-size: 1rem;
+        font-weight: 700;
+        color: #121212;
+        display: block;
+    }
+    .forecast-box {
+        border-radius: 10px !important;
+        padding: 0.95rem 1.1rem;
     }
 </style>
 @endsection
@@ -87,10 +119,11 @@
         </div>
         <!-- PAGE-HEADER END -->
 
-        <!-- FILTERS -->
-        <div class="row mb-3">
-            <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div class="d-flex flex-wrap gap-2">
+        <!-- UNIFIED FILTER BAR -->
+        <div class="report-filter-card">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 pb-3 mb-3 border-bottom" style="border-color:#f1ece1 !important;">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small fw-bold text-uppercase me-1" style="color:#8c7e6c; letter-spacing:0.6px;">Quick Range:</span>
                     <a href="{{ route('reports.index', ['filter' => 'daily', 'date_mode' => $dateMode]) }}" class="btn btn-sm {{ request('filter') == 'daily' ? 'btn-dark' : 'btn-outline-dark' }}">Daily</a>
                     <a href="{{ route('reports.index', ['filter' => 'weekly', 'date_mode' => $dateMode]) }}" class="btn btn-sm {{ request('filter') == 'weekly' ? 'btn-dark' : 'btn-outline-dark' }}">Weekly</a>
                     <a href="{{ route('reports.index', ['filter' => 'monthly', 'date_mode' => $dateMode]) }}" class="btn btn-sm {{ request('filter') == 'monthly' || (!request()->has('filter') && !request()->has('start_date')) ? 'btn-dark' : 'btn-outline-dark' }}">Monthly</a>
@@ -98,7 +131,7 @@
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center gap-2">
-                    <span class="small fw-semibold text-uppercase" style="color:#8c7e6c; letter-spacing:0.6px;">View By:</span>
+                    <span class="small fw-bold text-uppercase" style="color:#8c7e6c; letter-spacing:0.6px;">View By:</span>
                     <div class="date-mode-pills">
                         <a href="{{ route('reports.index', ['date_mode' => 'usage', 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d')]) }}"
                            class="date-mode-pill {{ $dateMode === 'usage' ? 'active' : '' }}">
@@ -111,39 +144,27 @@
                     </div>
                 </div>
             </div>
-        </div>
 
-        <div class="row mb-4">
-            <div class="col-12">
-                <div class="card" style="border-radius: 12px; border: 1px solid #eae2d5; box-shadow: 0 4px 15px rgba(0,0,0,0.02);">
-                    <div class="card-body">
-                        <form method="GET" action="{{ route('reports.index') }}" class="row g-3 align-items-end">
-                            <div class="col-md-3">
-                                <label class="form-label" style="font-size:0.8rem; font-weight:600; color:#8c7e6c; text-transform:uppercase;">Date Basis</label>
-                                <select name="date_mode" class="form-select">
-                                    <option value="usage" {{ $dateMode === 'usage' ? 'selected' : '' }}>Actual Usage Date (Session Date)</option>
-                                    <option value="payment" {{ $dateMode === 'payment' ? 'selected' : '' }}>Payment Date (Cash Received)</option>
-                                </select>
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label" style="font-size:0.8rem; font-weight:600; color:#8c7e6c; text-transform:uppercase;">From Date</label>
-                                <input type="date" name="start_date" class="form-control" value="{{ request('start_date', $startDate->format('Y-m-d')) }}">
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label" style="font-size:0.8rem; font-weight:600; color:#8c7e6c; text-transform:uppercase;">To Date</label>
-                                <input type="date" name="end_date" class="form-control" value="{{ request('end_date', $endDate->format('Y-m-d')) }}">
-                            </div>
-                            <div class="col-md-3 d-flex gap-2">
-                                <button type="submit" class="btn flex-grow-1" style="background:#121212; color:#fff; font-weight:600; border-radius:8px; padding:0.6rem;">Generate Report</button>
-                                <a href="{{ route('reports.index', ['date_mode' => $dateMode, 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d'), 'export' => 'csv']) }}"
-                                   class="btn btn-outline-dark d-flex align-items-center" style="border-radius:8px; font-weight:600;" title="Export filtered bookings to CSV">
-                                    <i class="fe fe-download"></i>
-                                </a>
-                            </div>
-                        </form>
-                    </div>
+            <form method="GET" action="{{ route('reports.index') }}" class="row g-3 align-items-end">
+                <input type="hidden" name="date_mode" value="{{ $dateMode }}">
+                <div class="col-md-3">
+                    <label class="form-label mb-1" style="font-size:0.75rem; font-weight:700; color:#8c7e6c; text-transform:uppercase; letter-spacing:0.5px;">From Date</label>
+                    <input type="date" name="start_date" class="form-control" value="{{ request('start_date', $startDate->format('Y-m-d')) }}">
                 </div>
-            </div>
+                <div class="col-md-3">
+                    <label class="form-label mb-1" style="font-size:0.75rem; font-weight:700; color:#8c7e6c; text-transform:uppercase; letter-spacing:0.5px;">To Date</label>
+                    <input type="date" name="end_date" class="form-control" value="{{ request('end_date', $endDate->format('Y-m-d')) }}">
+                </div>
+                <div class="col-md-6 d-flex flex-wrap gap-2 justify-content-md-end">
+                    <button type="submit" class="btn px-4" style="background:#121212; color:#fff; font-weight:600; border-radius:8px; height:40px;">
+                        Generate Report
+                    </button>
+                    <a href="{{ route('reports.index', ['date_mode' => $dateMode, 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d'), 'export' => 'csv']) }}"
+                       class="btn btn-outline-dark d-inline-flex align-items-center gap-2 px-3" style="border-radius:8px; font-weight:600; height:40px;">
+                        <i class="fe fe-download"></i> Export CSV
+                    </a>
+                </div>
+            </form>
         </div>
 
         <!-- KPIs -->
@@ -208,6 +229,46 @@
             </div>
         </div>
 
+        <!-- BOOKING LEAD TIME & CASH FLOW FORECAST -->
+        <div class="row g-4 mb-4">
+            <div class="col-lg-8 col-md-12">
+                <div class="card report-card h-100">
+                    <div class="card-header border-bottom-0">
+                        <h3 class="card-title mb-0">Booking Lead Time Distribution</h3>
+                        <small class="text-muted">How far in advance customers book before their session date.</small>
+                    </div>
+                    <div class="card-body">
+                        <div id="lead-time-chart"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-4 col-md-12">
+                <div class="card report-card h-100">
+                    <div class="card-header border-bottom-0">
+                        <h3 class="card-title mb-0">Cash Flow Forecast</h3>
+                        <small class="text-muted">Advance booking behaviour &amp; upcoming committed revenue.</small>
+                    </div>
+                    <div class="card-body d-flex flex-column justify-content-between gap-3">
+                        <div class="forecast-box" style="background:#faf8f5; border:1px solid #eae2d5;">
+                            <div class="small fw-bold text-uppercase" style="color:#8c7e6c; letter-spacing:0.6px;">Average Lead Time</div>
+                            <div class="fs-3 fw-bold text-dark mt-1">{{ $avgLeadDays }} days</div>
+                            <div class="small text-muted">{{ $avgLeadHours }} hours average advance notice</div>
+                        </div>
+                        <div class="forecast-box" style="background:rgba(46,204,113,0.08); border:1px solid rgba(46,204,113,0.25);">
+                            <div class="small fw-bold text-uppercase" style="color:#27ae60; letter-spacing:0.6px;">Upcoming Committed Cash</div>
+                            <div class="fs-3 fw-bold text-dark mt-1">£{{ number_format($upcomingCommittedRevenue, 2) }}</div>
+                            <div class="small text-muted">{{ $upcomingCommittedCount }} confirmed future booking(s)</div>
+                        </div>
+                        <div class="forecast-box" style="background:rgba(230,126,34,0.08); border:1px solid rgba(230,126,34,0.25);">
+                            <div class="small fw-bold text-uppercase" style="color:#d35400; letter-spacing:0.6px;">Upcoming Pipeline (Pending)</div>
+                            <div class="fs-4 fw-bold text-dark mt-1">£{{ number_format($upcomingPendingRevenue, 2) }}</div>
+                            <div class="small text-muted">{{ $upcomingPendingCount }} pending approval/payment</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- PREMIUM ANIMATED CHARTS -->
         <div class="row mb-4">
             <!-- Top Customers Column Chart -->
@@ -235,10 +296,10 @@
             </div>
         </div>
 
-        <div class="row">
+        <div class="row g-4 mb-4">
             <!-- Peak Booking Hours Bar Chart -->
-            <div class="col-lg-6 col-md-12 mb-4">
-                <div class="card h-100" style="border-radius: 12px; border: 1px solid #eae2d5; box-shadow: 0 4px 15px rgba(0,0,0,0.02);">
+            <div class="col-lg-4 col-md-12">
+                <div class="card report-card h-100">
                     <div class="card-header border-bottom-0">
                         <h3 class="card-title">Peak Booking Hours</h3>
                     </div>
@@ -249,27 +310,107 @@
             </div>
 
             <!-- Common Durations Donut/Bar Chart -->
-            <div class="col-lg-6 col-md-12 mb-4">
-                <div class="card h-100" style="border-radius: 12px; border: 1px solid #eae2d5; box-shadow: 0 4px 15px rgba(0,0,0,0.02);">
+            <div class="col-lg-4 col-md-12">
+                <div class="card report-card h-100">
                     <div class="card-header border-bottom-0">
                         <h3 class="card-title">Most Common Durations</h3>
                     </div>
-                    <div class="card-body">
+                    <div class="card-body d-flex align-items-center justify-content-center">
                         <div id="common-durations-chart" style="width: 100%;"></div>
                     </div>
                 </div>
             </div>
-        </div>
 
-        <div class="row">
             <!-- Booking Status Distribution Donut Chart -->
-            <div class="col-lg-6 col-md-12 mb-4">
-                <div class="card h-100" style="border-radius: 12px; border: 1px solid #eae2d5; box-shadow: 0 4px 15px rgba(0,0,0,0.02);">
+            <div class="col-lg-4 col-md-12">
+                <div class="card report-card h-100">
                     <div class="card-header border-bottom-0">
                         <h3 class="card-title">Booking Status Distribution</h3>
                     </div>
                     <div class="card-body d-flex align-items-center justify-content-center">
                         <div id="status-distribution-chart" style="width: 100%;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CUSTOMER / ACCOUNT REVENUE BREAKDOWN -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card report-card">
+                    <div class="card-header border-bottom-0">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <h3 class="card-title mb-0">Revenue Breakdown per Customer / Account</h3>
+                                <small class="text-muted">Registered stylists, guest accounts, package purchases, discounts, refunds &amp; net revenue ({{ $customerBreakdown->count() }} account(s)).</small>
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <input type="text" id="customer-search-input" class="form-control form-control-sm" placeholder="Search customer or email..." style="width: 220px;">
+                                <a href="{{ route('reports.index', ['date_mode' => $dateMode, 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d'), 'export' => 'customers_csv']) }}"
+                                   class="btn btn-sm btn-outline-dark">
+                                    <i class="fe fe-download"></i> Export CSV
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-hover align-middle mb-0" id="customer-breakdown-table">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Customer / Account</th>
+                                        <th class="text-center">Bookings</th>
+                                        <th class="text-center">Hours Booked</th>
+                                        <th class="text-end">Packages</th>
+                                        <th class="text-end">Discounts</th>
+                                        <th class="text-end">Refunds</th>
+                                        <th class="text-end">Net Revenue</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse($customerBreakdown as $acc)
+                                        <tr class="customer-row">
+                                            <td>
+                                                <div class="fw-semibold">
+                                                    {{ $acc['name'] }}
+                                                    @if(!$acc['is_registered'])
+                                                        <span class="badge bg-secondary ms-1" style="font-size:0.65rem;">Guest</span>
+                                                    @else
+                                                        <span class="badge bg-light text-dark border ms-1" style="font-size:0.65rem;">Registered</span>
+                                                    @endif
+                                                </div>
+                                                <small class="text-muted">{{ $acc['email'] }}</small>
+                                            </td>
+                                            <td class="text-center fw-semibold">{{ $acc['bookings_count'] }}</td>
+                                            <td class="text-center">{{ $acc['hours_booked'] }} hrs</td>
+                                            <td class="text-end">
+                                                @if($acc['packages_count'] > 0)
+                                                    <span class="fw-semibold">£{{ number_format($acc['package_revenue'], 2) }}</span>
+                                                    <br><small class="text-muted">{{ $acc['packages_count'] }} bundle(s)</small>
+                                                @else
+                                                    <span class="text-muted">—</span>
+                                                @endif
+                                            </td>
+                                            <td class="text-end {{ $acc['discounts'] > 0 ? 'text-warning fw-semibold' : 'text-muted' }}">
+                                                {{ $acc['discounts'] > 0 ? '-£' . number_format($acc['discounts'], 2) : '£0.00' }}
+                                            </td>
+                                            <td class="text-end {{ $acc['refunds'] > 0 ? 'text-danger fw-semibold' : 'text-muted' }}">
+                                                {{ $acc['refunds'] > 0 ? '-£' . number_format($acc['refunds'], 2) : '£0.00' }}
+                                            </td>
+                                            <td class="text-end fw-bold text-success">
+                                                £{{ number_format($acc['net_revenue'], 2) }}
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="7" class="text-center text-muted py-4">
+                                                No customer activity found in this date range.
+                                            </td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -302,6 +443,7 @@
                                         <th>Payment Date</th>
                                         <th>Actual Usage Date</th>
                                         <th>Hours</th>
+                                        <th>Lead Time</th>
                                         <th>Status</th>
                                         <th class="text-end">Amount</th>
                                     </tr>
@@ -350,6 +492,14 @@
                                             </td>
                                             <td>{{ $booking->duration_hours }} hrs</td>
                                             <td>
+                                                @if(isset($booking->lead_time_days))
+                                                    <span class="fw-semibold">{{ $booking->lead_time_days == 0.0 ? 'Same day' : $booking->lead_time_days . ' days' }}</span>
+                                                    <br><small class="text-muted">{{ $booking->lead_time_hours }} hrs</small>
+                                                @else
+                                                    <span class="text-muted">—</span>
+                                                @endif
+                                            </td>
+                                            <td>
                                                 <span class="badge {{ in_array($booking->status, ['confirmed', 'completed']) ? 'bg-success' : (str_starts_with($booking->status, 'cancelled') ? 'bg-danger' : 'bg-warning text-dark') }}">
                                                     {{ ucwords(str_replace('_', ' ', $booking->status)) }}
                                                 </span>
@@ -363,7 +513,7 @@
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="8" class="text-center text-muted py-4">
+                                            <td colspan="9" class="text-center text-muted py-4">
                                                 No chair bookings matched this {{ $dateMode === 'payment' ? 'payment date' : 'actual usage date' }} range.
                                             </td>
                                         </tr>
@@ -388,6 +538,7 @@
         // Revenue Chart (Payment Date vs Actual Usage Date)
         var trendPaymentRevenues = {!! json_encode($trendPaymentRevenues) !!}.map(Number);
         var trendUsageRevenues = {!! json_encode($trendUsageRevenues) !!}.map(Number);
+        var isSinglePoint = trendPaymentRevenues.length <= 1;
         var optionsRevenue = {
             series: [{
                 name: 'By Payment Date (Cashflow)',
@@ -397,15 +548,24 @@
                 data: trendUsageRevenues
             }],
             chart: {
-                height: 350,
-                type: 'area',
+                height: 340,
+                type: isSinglePoint ? 'bar' : 'area',
                 toolbar: { show: false },
                 fontFamily: 'Montserrat, sans-serif'
             },
             colors: ['#2ecc71', '#c6a34d'],
+            plotOptions: {
+                bar: {
+                    borderRadius: 6,
+                    columnWidth: '28%'
+                }
+            },
             stroke: {
                 curve: 'smooth',
-                width: 3
+                width: isSinglePoint ? 0 : 3
+            },
+            markers: {
+                size: isSinglePoint ? 0 : 4
             },
             legend: {
                 position: 'top',
@@ -447,7 +607,7 @@
 
         // Top Customers Chart
         var topCustomersNames = {!! json_encode($topCustomers->pluck('name')) !!};
-        var topCustomersSpent = {!! json_encode($topCustomers->pluck('bookings_sum_total_amount')) !!}.map(Number);
+        var topCustomersSpent = {!! json_encode($topCustomers->pluck('net_revenue')) !!}.map(Number);
         var optionsTopCustomers = {
             series: [{
                 name: 'Total Spent',
@@ -532,20 +692,20 @@
             plotOptions: {
                 pie: {
                     donut: {
-                        size: '65%',
+                        size: '72%',
                         labels: {
                             show: true,
-                            name: { show: true },
-                            value: { show: true }
+                            name: { show: true, fontSize: '12px', offsetY: -4 },
+                            value: { show: true, fontSize: '18px', fontWeight: 700, offsetY: 4 }
                         }
                     }
                 }
             },
             dataLabels: { enabled: false },
             legend: {
-                position: 'right',
-                offsetY: 0,
-                height: 230,
+                position: 'bottom',
+                fontSize: '12px',
+                fontWeight: 600
             },
             tooltip: {
                 theme: 'light'
@@ -649,8 +809,7 @@
         new ApexCharts(document.querySelector("#peak-hours-chart"), optionsPeakHours).render();
 
         // Common Durations Chart (Premium Polar Area)
-        var durationKeysRaw = {!! json_encode(array_keys($commonDurations)) !!};
-        var durationKeys = durationKeysRaw.map(function(k) { return k + " Hours"; });
+        var durationKeys = {!! json_encode(array_keys($commonDurations)) !!};
         var durationValues = {!! json_encode(array_values($commonDurations)) !!}.map(Number);
         var optionsDurations = {
             series: durationValues,
@@ -678,9 +837,8 @@
             },
             colors: ['#3498db', '#9b59b6', '#e74c3c', '#f1c40f', '#1abc9c'],
             legend: { 
-                position: 'right',
-                offsetY: 20,
-                fontSize: '13px',
+                position: 'bottom',
+                fontSize: '12px',
                 fontWeight: 600,
                 markers: { radius: 12 }
             },
@@ -697,6 +855,47 @@
             }
         };
         new ApexCharts(document.querySelector("#common-durations-chart"), optionsDurations).render();
+
+        // Booking Lead Time Chart
+        var leadLabels = {!! json_encode(array_keys($leadTimeBuckets)) !!};
+        var leadCounts = {!! json_encode(array_column($leadTimeBuckets, 'count')) !!}.map(Number);
+        var leadRevenues = {!! json_encode(array_column($leadTimeBuckets, 'revenue')) !!}.map(Number);
+        new ApexCharts(document.querySelector("#lead-time-chart"), {
+            series: [{
+                name: 'Bookings',
+                type: 'column',
+                data: leadCounts
+            }, {
+                name: 'Revenue (£)',
+                type: 'line',
+                data: leadRevenues
+            }],
+            chart: {
+                height: 310,
+                type: 'line',
+                toolbar: { show: false },
+                fontFamily: 'Montserrat, sans-serif'
+            },
+            colors: ['#121212', '#c6a34d'],
+            stroke: { width: [0, 3], curve: 'smooth' },
+            plotOptions: { bar: { borderRadius: 6, columnWidth: '45%' } },
+            dataLabels: { enabled: true, enabledOnSeries: [0] },
+            xaxis: { categories: leadLabels },
+            yaxis: [
+                { title: { text: 'Bookings' }, labels: { formatter: function(v) { return Math.round(v); } } },
+                { opposite: true, title: { text: 'Revenue (£)' }, labels: { formatter: function(v) { return '£' + v.toFixed(0); } } }
+            ],
+            legend: { position: 'top', horizontalAlign: 'right' }
+        }).render();
+
+        // Live search for Customer / Account Breakdown table
+        $('#customer-search-input').on('input', function() {
+            var q = $(this).val().toLowerCase().trim();
+            $('#customer-breakdown-table tbody tr.customer-row').each(function() {
+                var text = $(this).text().toLowerCase();
+                $(this).toggle(text.indexOf(q) !== -1);
+            });
+        });
 
     });
 </script>

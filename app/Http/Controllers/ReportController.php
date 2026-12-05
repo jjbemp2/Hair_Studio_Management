@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\User;
+use App\Models\UserPackage;
 use App\Models\Chair;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -46,6 +47,10 @@ class ReportController extends Controller
         // Export CSV for the current date mode & date range
         if ($request->input('export') === 'csv') {
             return $this->exportCsv($startDate, $endDate, $dateMode);
+        }
+        if ($request->input('export') === 'customers_csv') {
+            $customerBreakdown = $this->buildCustomerBreakdown($startDate, $endDate, $dateMode);
+            return $this->exportCustomersCsv($customerBreakdown, $startDate, $endDate, $dateMode);
         }
 
         // 1. Core Metrics (filtered by active date mode: usage vs payment)
@@ -96,19 +101,9 @@ class ReportController extends Controller
             $currentDate->addDay();
         }
 
-        // 3. Top Customers (scoped by active date mode)
-        $topCustomers = User::whereHas('bookings', function ($q) use ($startDate, $endDate, $dateMode) {
-                $q->inDateRange($startDate, $endDate, $dateMode);
-            })
-            ->withCount(['bookings' => function ($q) use ($startDate, $endDate, $dateMode) {
-                $q->inDateRange($startDate, $endDate, $dateMode);
-            }])
-            ->withSum(['bookings' => function ($q) use ($startDate, $endDate, $dateMode) {
-                $q->inDateRange($startDate, $endDate, $dateMode)->revenueEligible();
-            }], 'total_amount')
-            ->orderByDesc('bookings_sum_total_amount')
-            ->take(10)
-            ->get();
+        // 3. Unified Customer / Account Revenue Breakdown (Registered + Guest + Packages)
+        $customerBreakdown = $this->buildCustomerBreakdown($startDate, $endDate, $dateMode);
+        $topCustomers = $customerBreakdown->take(10)->values();
 
         // 4. Chair Utilization
         $chairUtilization = Chair::withCount(['bookings' => function ($q) use ($startDate, $endDate, $dateMode) {
@@ -162,6 +157,74 @@ class ReportController extends Controller
             ->limit(500)
             ->get();
 
+        // 9. Booking Lead Time & Cash Flow Forecasting
+        $leadTimeBuckets = [
+            'Same Day (<24h)' => ['count' => 0, 'revenue' => 0.0],
+            '1–3 Days'        => ['count' => 0, 'revenue' => 0.0],
+            '4–7 Days'        => ['count' => 0, 'revenue' => 0.0],
+            '8–14 Days'       => ['count' => 0, 'revenue' => 0.0],
+            '15–30 Days'      => ['count' => 0, 'revenue' => 0.0],
+            '30+ Days'        => ['count' => 0, 'revenue' => 0.0],
+        ];
+
+        $totalLeadHours = 0.0;
+        $leadCount = 0;
+
+        foreach ($bookings as $b) {
+            if (!$b->start_datetime) {
+                continue;
+            }
+            $refTime = ($dateMode === Booking::DATE_MODE_PAYMENT && $b->paid_at)
+                ? $b->paid_at
+                : $b->created_at;
+            if (!$refTime) {
+                continue;
+            }
+
+            $hours = max(0, $refTime->diffInHours($b->start_datetime, false));
+            $b->lead_time_hours = $hours;
+            $b->lead_time_days = round($hours / 24, 1);
+
+            $totalLeadHours += $hours;
+            $leadCount++;
+
+            $rev = in_array($b->status, ['confirmed', 'completed'], true) ? (float) $b->total_amount : 0.0;
+
+            if ($hours < 24) {
+                $bucket = 'Same Day (<24h)';
+            } elseif ($hours < 72) {
+                $bucket = '1–3 Days';
+            } elseif ($hours < 168) {
+                $bucket = '4–7 Days';
+            } elseif ($hours < 336) {
+                $bucket = '8–14 Days';
+            } elseif ($hours < 720) {
+                $bucket = '15–30 Days';
+            } else {
+                $bucket = '30+ Days';
+            }
+
+            $leadTimeBuckets[$bucket]['count']++;
+            $leadTimeBuckets[$bucket]['revenue'] += $rev;
+        }
+
+        $avgLeadHours = $leadCount > 0 ? round($totalLeadHours / $leadCount, 1) : 0.0;
+        $avgLeadDays = $leadCount > 0 ? round($avgLeadHours / 24, 1) : 0.0;
+
+        $upcomingCommittedRevenue = (float) Booking::where('start_datetime', '>=', now())
+            ->revenueEligible()
+            ->sum('total_amount');
+        $upcomingCommittedCount = Booking::where('start_datetime', '>=', now())
+            ->revenueEligible()
+            ->count();
+
+        $upcomingPendingRevenue = (float) Booking::where('start_datetime', '>=', now())
+            ->whereIn('status', ['pending_approval', 'pending_payment'])
+            ->sum('total_amount');
+        $upcomingPendingCount = Booking::where('start_datetime', '>=', now())
+            ->whereIn('status', ['pending_approval', 'pending_payment'])
+            ->count();
+
         return view('admin.reports.index', compact(
             'dateMode',
             'startDate',
@@ -178,12 +241,139 @@ class ReportController extends Controller
             'trendUsageRevenues',
             'trendPaymentRevenues',
             'topCustomers',
+            'customerBreakdown',
             'chairUtilization',
             'statusDistribution',
             'peakHours',
             'commonDurations',
-            'bookings'
+            'bookings',
+            'leadTimeBuckets',
+            'avgLeadHours',
+            'avgLeadDays',
+            'upcomingCommittedRevenue',
+            'upcomingCommittedCount',
+            'upcomingPendingRevenue',
+            'upcomingPendingCount'
         ));
+    }
+
+    private function buildCustomerBreakdown(Carbon $startDate, Carbon $endDate, string $dateMode)
+    {
+        $bookings = Booking::with('user:id,name,email')
+            ->inDateRange($startDate, $endDate, $dateMode)
+            ->get();
+
+        $packages = UserPackage::with('user:id,name,email')
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->get();
+
+        $accounts = [];
+
+        foreach ($bookings as $b) {
+            $key = $b->user_id
+                ? 'user_' . $b->user_id
+                : 'guest_' . strtolower(trim((string) ($b->guest_email ?: ($b->guest_name ?: 'unknown_' . $b->id))));
+
+            if (!isset($accounts[$key])) {
+                $accounts[$key] = [
+                    'name' => $b->user->name ?? ($b->guest_name ?? 'Guest'),
+                    'email' => $b->user->email ?? ($b->guest_email ?? '—'),
+                    'is_registered' => (bool) $b->user_id,
+                    'bookings_count' => 0,
+                    'hours_booked' => 0,
+                    'booking_revenue' => 0.0,
+                    'packages_count' => 0,
+                    'package_revenue' => 0.0,
+                    'discounts' => 0.0,
+                    'refunds' => 0.0,
+                    'net_revenue' => 0.0,
+                ];
+            }
+
+            $accounts[$key]['bookings_count']++;
+            $accounts[$key]['hours_booked'] += (int) $b->duration_hours;
+            $accounts[$key]['discounts'] += (float) $b->discount_amount;
+
+            if (in_array($b->status, ['confirmed', 'completed'], true)) {
+                $accounts[$key]['booking_revenue'] += (float) $b->total_amount;
+            }
+            if ($b->refunded_at || $b->refund_status === 'succeeded') {
+                $accounts[$key]['refunds'] += (float) ($b->refunded_amount ?? 0);
+            }
+        }
+
+        foreach ($packages as $pkg) {
+            $key = 'user_' . $pkg->user_id;
+            if (!isset($accounts[$key])) {
+                $accounts[$key] = [
+                    'name' => $pkg->user->name ?? 'User #' . $pkg->user_id,
+                    'email' => $pkg->user->email ?? '—',
+                    'is_registered' => true,
+                    'bookings_count' => 0,
+                    'hours_booked' => 0,
+                    'booking_revenue' => 0.0,
+                    'packages_count' => 0,
+                    'package_revenue' => 0.0,
+                    'discounts' => 0.0,
+                    'refunds' => 0.0,
+                    'net_revenue' => 0.0,
+                ];
+            }
+            $accounts[$key]['packages_count']++;
+            $accounts[$key]['package_revenue'] += (float) $pkg->price_paid;
+        }
+
+        return collect($accounts)->map(function ($row) {
+            $row['net_revenue'] = round(($row['booking_revenue'] + $row['package_revenue']) - $row['refunds'], 2);
+            return $row;
+        })->sortByDesc('net_revenue')->values();
+    }
+
+    private function exportCustomersCsv($customerBreakdown, Carbon $startDate, Carbon $endDate, string $dateMode)
+    {
+        $filename = sprintf(
+            'customer-revenue-%s-%s-to-%s.csv',
+            $dateMode === Booking::DATE_MODE_PAYMENT ? 'payment-date' : 'usage-date',
+            $startDate->format('Y-m-d'),
+            $endDate->format('Y-m-d')
+        );
+
+        return response()->streamDownload(function () use ($customerBreakdown) {
+            $handle = fopen('php://output', 'w');
+            fputcsv($handle, [
+                'Customer / Account',
+                'Email',
+                'Account Type',
+                'Bookings',
+                'Hours Booked',
+                'Packages Bought',
+                'Package Revenue (GBP)',
+                'Booking Revenue (GBP)',
+                'Discounts (GBP)',
+                'Refunds (GBP)',
+                'Net Revenue (GBP)',
+            ]);
+
+            foreach ($customerBreakdown as $row) {
+                fputcsv($handle, [
+                    $row['name'],
+                    $row['email'],
+                    $row['is_registered'] ? 'Registered' : 'Guest',
+                    $row['bookings_count'],
+                    $row['hours_booked'],
+                    $row['packages_count'],
+                    number_format($row['package_revenue'], 2, '.', ''),
+                    number_format($row['booking_revenue'], 2, '.', ''),
+                    number_format($row['discounts'], 2, '.', ''),
+                    number_format($row['refunds'], 2, '.', ''),
+                    number_format($row['net_revenue'], 2, '.', ''),
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
     private function dailyRevenueMap(Carbon $startDate, Carbon $endDate, string $mode): array
@@ -230,6 +420,7 @@ class ReportController extends Controller
                 'Actual Usage Start (UK)',
                 'Actual Usage End (UK)',
                 'Duration (Hours)',
+                'Lead Time (Days)',
                 'Status',
                 'Total Amount (GBP)',
                 'Discount Amount (GBP)',
@@ -248,6 +439,9 @@ class ReportController extends Controller
                     $booking->start_datetime ? $booking->start_datetime->copy()->timezone($tz)->format('Y-m-d H:i') : '',
                     $booking->end_datetime ? $booking->end_datetime->copy()->timezone($tz)->format('Y-m-d H:i') : '',
                     $booking->duration_hours,
+                    ($booking->start_datetime && ($booking->paid_at || $booking->created_at))
+                        ? round(max(0, ($booking->paid_at ?? $booking->created_at)->diffInHours($booking->start_datetime, false)) / 24, 1)
+                        : 0,
                     $booking->status,
                     number_format((float) $booking->total_amount, 2, '.', ''),
                     number_format((float) $booking->discount_amount, 2, '.', ''),

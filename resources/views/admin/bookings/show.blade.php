@@ -500,17 +500,22 @@
                                     <span>{{ optional($booking->created_at)->timezone(config('app.timezone'))->format('d M Y, h:i A') }}</span>
                                 </div>
                             </div>
+                            @php
+                                $recordedPaidAt = $booking->paid_at
+                                    ? $booking->paid_at->copy()->timezone(config('app.timezone'))->format('d M Y, h:i A')
+                                    : ($payment['paid_at'] ?? null);
+                            @endphp
                             <div class="rf-step">
-                                <span class="rf-dot {{ $payment['paid_at'] || $payment['available'] ? '' : 'is-muted' }}"></span>
+                                <span class="rf-dot {{ $recordedPaidAt || $payment['available'] ? '' : 'is-muted' }}"></span>
                                 <div>
                                     <strong>Payment</strong>
                                     <span>
-                                        @if($payment['paid_at'])
-                                            Paid {{ $payment['paid_at'] }} · £{{ number_format($charged, 2) }}
+                                        @if($recordedPaidAt)
+                                            Paid {{ $recordedPaidAt }} · £{{ number_format($charged, 2) }}
                                         @elseif($payment['available'])
                                             Stripe status: {{ $payment['status'] }} · £{{ number_format($charged, 2) }}
                                         @else
-                                            No Stripe payment linked
+                                            No payment recorded yet
                                         @endif
                                     </span>
                                 </div>

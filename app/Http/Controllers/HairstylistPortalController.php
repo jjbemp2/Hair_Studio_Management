@@ -591,8 +591,12 @@ class HairstylistPortalController extends Controller
 
         // Amendment: cancel previous booking without refund so paid value carries over.
         $amendId = session('stylist_booking.amend_booking_id');
+        $amendOriginalPaidAt = null;
         if ($amendId && $user) {
             $oldBooking = Booking::where('id', $amendId)->where('user_id', $user->id)->first();
+            if ($oldBooking) {
+                $amendOriginalPaidAt = $oldBooking->paid_at ?? $oldBooking->created_at;
+            }
             if ($oldBooking && !in_array($oldBooking->status, ['cancelled', 'cancelled_late_response'], true)) {
                 app(BookingCancellationService::class)->cancel($oldBooking, false);
             }
@@ -607,6 +611,13 @@ class HairstylistPortalController extends Controller
             if ($amendPricing['amount_due'] <= 0 && !empty($amendPricing['original_payment_intent'])) {
                 $paymentIntentId = $amendPricing['original_payment_intent'];
             }
+        }
+
+        $paidAt = null;
+        if ($status === 'confirmed') {
+            $paidAt = ($amendPricing && ($amendPricing['amount_due'] ?? 0) <= 0 && $amendOriginalPaidAt)
+                ? $amendOriginalPaidAt
+                : now();
         }
 
         $signatureData = session('stylist_booking.agreement_signature');
@@ -633,6 +644,7 @@ class HairstylistPortalController extends Controller
             'package_hours_used' => $packageHoursUsed,
             'total_amount' => $totalAmount,
             'stripe_payment_intent' => $paymentIntentId,
+            'paid_at' => $paidAt,
             'coupon_code' => session('stylist_booking.coupon_code'),
             'discount_amount' => session('stylist_booking.discount', 0),
             'status' => $status,

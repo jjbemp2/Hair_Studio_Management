@@ -252,9 +252,17 @@
                         <span class="badge px-3 py-2" style="background: #ffffff; color: #800020; font-weight: 600; letter-spacing: 0.5px;">PREMIUM SALON PORTAL</span>
                     </div>
                     <div class="col-md-4 text-md-end mt-3 mt-md-0">
-                        <p class="mb-1 small opacity-75">Today's Estimated Revenue</p>
-                        <p class="mb-0 display-6 fw-bold" style="color: #fff;">£{{ number_format($stats['today_revenue']) }}</p>
-                        <p class="small opacity-75 mb-0">From {{ $stats['today_appointments'] }} bookings</p>
+                        <p class="mb-1 small opacity-75">Today's Cash Received (Payment Date)</p>
+                        <p class="mb-0 display-6 fw-bold" style="color: #fff;">£{{ number_format($stats['today_payment_revenue'] ?? $stats['today_revenue'], 2) }}</p>
+                        <p class="small opacity-75 mb-0">
+                            {{ $stats['today_paid_bookings'] ?? 0 }} chair booking(s) paid today
+                            @if(($stats['today_package_revenue'] ?? 0) > 0)
+                                · +£{{ number_format($stats['today_package_revenue'], 2) }} packages
+                            @endif
+                        </p>
+                        <p class="small opacity-75 mb-0 mt-1">
+                            Usage Date (Sessions Today): <strong>£{{ number_format($stats['today_usage_revenue'] ?? 0, 2) }}</strong> ({{ $stats['today_appointments'] }} bookings)
+                        </p>
                     </div>
                 </div>
             </div>
@@ -303,7 +311,10 @@
             <div class="row g-4 mb-4">
                 <div class="col-xl-12">
                     <div class="panel-card">
-                        <h5>Weekly Revenue Analytics</h5>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <h5 class="mb-0 border-0 pb-0">Weekly Chair Revenue: Payment Date vs Actual Usage Date</h5>
+                            <a href="{{ route('reports.index') }}" class="btn btn-sm btn-outline-dark">Open Full Report →</a>
+                        </div>
                         <div id="revenue-chart" class="chart-box"></div>
                     </div>
                 </div>
@@ -408,11 +419,14 @@ document.addEventListener('DOMContentLoaded', function () {
     var darkGold = '#aa8632';
     var dark = '#121212';
 
-    // Revenue Spline Chart
+    // Revenue Spline Chart (Payment Date vs Actual Usage Date)
     var revenueOptions = {
         series: [{
-            name: 'Daily Revenue',
-            data: @json($stats['revenue_chart']['data'])
+            name: 'By Payment Date (Cash Received)',
+            data: @json($stats['revenue_chart']['payment_data'])
+        }, {
+            name: 'By Actual Usage Date (Sessions)',
+            data: @json($stats['revenue_chart']['usage_data'])
         }],
         chart: {
             type: 'area',
@@ -420,9 +434,13 @@ document.addEventListener('DOMContentLoaded', function () {
             toolbar: { show: false },
             fontFamily: 'inherit'
         },
-        colors: [gold],
+        colors: ['#2ecc71', gold],
         dataLabels: { enabled: false },
         stroke: { curve: 'smooth', width: 3 },
+        legend: {
+            position: 'top',
+            horizontalAlign: 'right'
+        },
         xaxis: {
             categories: @json($stats['revenue_chart']['categories']),
             labels: { style: { colors: '#8c7e6c', fontWeight: 600 } }

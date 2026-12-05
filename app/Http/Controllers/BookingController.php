@@ -11,24 +11,44 @@ use App\Mail\BookingApprovedPaymentRequired;
 
 class BookingController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         // Auto-cancel past bookings that were left in pending_approval
         Booking::where('status', 'pending_approval')
             ->whereDate('start_datetime', '<', today())
             ->update(['status' => 'cancelled_late_response']);
 
-        // Eager-load relations; limit payload for admin table performance
-        $bookings = Booking::query()
+        $dateMode = Booking::resolveDateMode($request->input('date_mode'));
+        $dateColumn = Booking::dateColumnForMode($dateMode);
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
+
+        $query = Booking::query()
             ->with([
                 'user:id,name,email',
                 'chairs:id,name',
-            ])
+            ]);
+
+        if ($startDate || $endDate) {
+            if ($dateMode === Booking::DATE_MODE_PAYMENT) {
+                $query->whereNotNull('paid_at');
+            }
+            if ($startDate) {
+                $query->where($dateColumn, '>=', Carbon::parse($startDate)->startOfDay());
+            }
+            if ($endDate) {
+                $query->where($dateColumn, '<=', Carbon::parse($endDate)->endOfDay());
+            }
+        }
+
+        // Eager-load relations; limit payload for admin table performance
+        $bookings = $query
+            ->orderByDesc($startDate || $endDate ? $dateColumn : 'id')
             ->orderByDesc('id')
             ->limit(500)
             ->get();
 
-        return view('admin.bookings.index', compact('bookings'));
+        return view('admin.bookings.index', compact('bookings', 'dateMode', 'startDate', 'endDate'));
     }
 
     /**
@@ -118,6 +138,10 @@ class BookingController extends Controller
             $booking->expires_at = now()->addMinutes(30);
         } elseif ($status === 'cancelled' || $status === 'confirmed') {
             $booking->expires_at = null;
+        }
+
+        if ($status === 'confirmed' && !$booking->paid_at) {
+            $booking->paid_at = now();
         }
 
         $booking->save();
@@ -286,6 +310,7 @@ class BookingController extends Controller
         if ($booking->total_amount <= 0) {
             $booking->status = 'confirmed';
             $booking->expires_at = null;
+            $booking->paid_at = $booking->paid_at ?? now();
             $booking->save();
             try {
                 $emailToSend = $booking->guest_email ?: $booking->user?->email;
@@ -358,6 +383,7 @@ class BookingController extends Controller
         $booking = Booking::findOrFail($id);
         $booking->status = 'confirmed';
         $booking->expires_at = null;
+        $booking->paid_at = $booking->paid_at ?? now();
 
         if (session()->has('pay_balance_coupon')) {
             $couponCode = session('pay_balance_coupon');

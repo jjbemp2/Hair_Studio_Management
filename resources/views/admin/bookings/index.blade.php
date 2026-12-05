@@ -53,13 +53,40 @@
                         </div>
                     </div>
                     <div class="card-body">
+                        <form method="GET" action="{{ route('bookings.index') }}" class="row g-2 align-items-end mb-4 p-3 rounded border" style="background: #faf8f5;">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold text-muted text-uppercase mb-1">Filter By Date Type</label>
+                                <select name="date_mode" class="form-select form-select-sm">
+                                    <option value="usage" {{ ($dateMode ?? 'usage') === 'usage' ? 'selected' : '' }}>Actual Usage Date</option>
+                                    <option value="payment" {{ ($dateMode ?? 'usage') === 'payment' ? 'selected' : '' }}>Payment Date</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold text-muted text-uppercase mb-1">From Date</label>
+                                <input type="date" name="start_date" class="form-control form-control-sm" value="{{ $startDate ?? '' }}">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold text-muted text-uppercase mb-1">To Date</label>
+                                <input type="date" name="end_date" class="form-control form-control-sm" value="{{ $endDate ?? '' }}">
+                            </div>
+                            <div class="col-md-3 d-flex flex-wrap gap-2">
+                                <button type="submit" class="btn btn-sm btn-dark">Filter</button>
+                                <a href="{{ route('bookings.index', ['date_mode' => 'payment', 'start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]) }}" class="btn btn-sm btn-outline-success">Paid Today</a>
+                                <a href="{{ route('bookings.index', ['date_mode' => 'usage', 'start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]) }}" class="btn btn-sm btn-outline-secondary">Used Today</a>
+                                @if(!empty($startDate) || !empty($endDate))
+                                    <a href="{{ route('bookings.index') }}" class="btn btn-sm btn-link text-danger text-decoration-none">Reset</a>
+                                @endif
+                            </div>
+                        </form>
+
                         <div class="table-responsive" id="dt-wrapper">
                             <table class="table table-bordered border-bottom" id="basic-datatable">
                                 <thead>
                                     <tr>
                                         <th class="wd-10p border-bottom-0">ID</th>
                                         <th class="wd-10p border-bottom-0">Stylist</th>
-                                        <th class="wd-20p border-bottom-0">Time</th>
+                                        <th class="wd-20p border-bottom-0">Usage Date &amp; Time</th>
+                                        <th class="wd-15p border-bottom-0">Payment Date</th>
                                         <th class="wd-10p border-bottom-0">Duration</th>
                                         <th class="wd-10p border-bottom-0">Amount</th>
                                         <th class="wd-10p border-bottom-0">Chairs</th>
@@ -100,6 +127,16 @@
                                                     <strong>Start:</strong> {{ optional($b->start_datetime)->format('d M Y, h:i A') ?? '—' }}<br>
                                                     <strong>End:</strong> {{ optional($b->end_datetime)->format('d M Y, h:i A') ?? '—' }}
                                                 </small>
+                                            </td>
+                                            <td data-order="{{ optional($b->paid_at)->timestamp ?? 0 }}">
+                                                @if($b->paid_at)
+                                                    <small>
+                                                        <strong class="text-success">{{ $b->paid_at->copy()->timezone(config('app.timezone'))->format('d M Y') }}</strong><br>
+                                                        <span class="text-muted">{{ $b->paid_at->copy()->timezone(config('app.timezone'))->format('h:i A') }}</span>
+                                                    </small>
+                                                @else
+                                                    <span class="badge bg-light text-muted border">Unpaid</span>
+                                                @endif
                                             </td>
                                             <td>{{ $b->duration_hours }} hrs</td>
                                             <td>

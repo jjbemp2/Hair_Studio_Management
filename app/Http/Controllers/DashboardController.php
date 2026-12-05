@@ -15,11 +15,19 @@ class DashboardController extends Controller
         
         // Premium Hair Studio Dashboard Stats
         $today_appointments = Booking::whereDate('start_datetime', $today)->count();
-        $today_revenue = Booking::whereDate('start_datetime', $today)
-            ->whereIn('status', ['confirmed', 'completed'])
+        $today_usage_revenue = (float) Booking::whereDate('start_datetime', $today)
+            ->revenueEligible()
             ->sum('total_amount');
-            
-        $today_revenue += \App\Models\UserPackage::whereDate('created_at', $today)->sum('price_paid');
+
+        $today_payment_chair_revenue = (float) Booking::whereDate('paid_at', $today)
+            ->revenueEligible()
+            ->sum('total_amount');
+
+        $today_paid_bookings = Booking::whereDate('paid_at', $today)->count();
+
+        $today_package_revenue = (float) \App\Models\UserPackage::whereDate('created_at', $today)->sum('price_paid');
+        $today_revenue = $today_usage_revenue + $today_package_revenue;
+        $today_payment_revenue = $today_payment_chair_revenue + $today_package_revenue;
             
         $active_stylists = User::where(function($q) {
             $q->where('role', 'hairstylist')
@@ -37,8 +45,13 @@ class DashboardController extends Controller
 
         $stats = [
             'today_appointments' => $today_appointments,
+            'today_paid_bookings' => $today_paid_bookings,
             'active_stylists' => $active_stylists,
             'today_revenue' => $today_revenue,
+            'today_usage_revenue' => $today_usage_revenue,
+            'today_payment_revenue' => $today_payment_revenue,
+            'today_payment_chair_revenue' => $today_payment_chair_revenue,
+            'today_package_revenue' => $today_package_revenue,
             'total_customers' => $total_customers,
             'total_users' => User::count(),
             'missed_bookings_month' => \App\Models\MissedBooking::whereMonth('requested_date', now()->month)
@@ -100,21 +113,34 @@ class DashboardController extends Controller
     {
         $categories = [];
         $data = [];
-        
+        $usageData = [];
+        $paymentData = [];
+
         for ($i = 6; $i >= 0; $i--) {
             $date = Carbon::today()->subDays($i);
             $categories[] = $date->format('D');
-            $bookingRevenue = Booking::whereDate('start_datetime', $date)
-                ->whereIn('status', ['confirmed', 'completed'])
+
+            $usageBookingRevenue = (float) Booking::whereDate('start_datetime', $date)
+                ->revenueEligible()
                 ->sum('total_amount');
-            $packageRevenue = \App\Models\UserPackage::whereDate('created_at', $date)
+
+            $paymentBookingRevenue = (float) Booking::whereDate('paid_at', $date)
+                ->revenueEligible()
+                ->sum('total_amount');
+
+            $packageRevenue = (float) \App\Models\UserPackage::whereDate('created_at', $date)
                 ->sum('price_paid');
-            $data[] = $bookingRevenue + $packageRevenue;
+
+            $usageData[] = $usageBookingRevenue;
+            $paymentData[] = $paymentBookingRevenue;
+            $data[] = $usageBookingRevenue + $packageRevenue;
         }
-        
+
         return [
             'categories' => $categories,
-            'data' => $data
+            'data' => $data,
+            'usage_data' => $usageData,
+            'payment_data' => $paymentData,
         ];
     }
 }

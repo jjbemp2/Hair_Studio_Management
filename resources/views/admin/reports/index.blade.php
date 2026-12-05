@@ -36,6 +36,39 @@
         text-transform: uppercase;
         letter-spacing: 1px;
     }
+    .kpi-card.is-active {
+        border: 1.5px solid #121212;
+        box-shadow: 0 8px 24px rgba(18, 18, 18, 0.08);
+    }
+    .kpi-sub {
+        font-size: 0.78rem;
+        color: #776b5d;
+        margin-top: 0.35rem;
+    }
+    .date-mode-pills {
+        display: inline-flex;
+        background: #f5f1ea;
+        padding: 4px;
+        border-radius: 10px;
+        border: 1px solid #eae2d5;
+        gap: 4px;
+    }
+    .date-mode-pill {
+        padding: 0.45rem 0.95rem;
+        border-radius: 7px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #5c5144;
+        text-decoration: none;
+        transition: all 0.15s ease;
+    }
+    .date-mode-pill:hover {
+        color: #121212;
+    }
+    .date-mode-pill.active {
+        background: #121212;
+        color: #fff;
+    }
 </style>
 @endsection
 
@@ -56,12 +89,26 @@
 
         <!-- FILTERS -->
         <div class="row mb-3">
-            <div class="col-12">
-                <div class="d-flex gap-2">
-                    <a href="{{ route('reports.index', ['filter' => 'daily']) }}" class="btn btn-sm {{ request('filter') == 'daily' ? 'btn-dark' : 'btn-outline-dark' }}">Daily</a>
-                    <a href="{{ route('reports.index', ['filter' => 'weekly']) }}" class="btn btn-sm {{ request('filter') == 'weekly' ? 'btn-dark' : 'btn-outline-dark' }}">Weekly</a>
-                    <a href="{{ route('reports.index', ['filter' => 'monthly']) }}" class="btn btn-sm {{ request('filter') == 'monthly' || (!request()->has('filter') && !request()->has('start_date')) ? 'btn-dark' : 'btn-outline-dark' }}">Monthly</a>
-                    <a href="{{ route('reports.index', ['filter' => 'yearly']) }}" class="btn btn-sm {{ request('filter') == 'yearly' ? 'btn-dark' : 'btn-outline-dark' }}">Yearly</a>
+            <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{{ route('reports.index', ['filter' => 'daily', 'date_mode' => $dateMode]) }}" class="btn btn-sm {{ request('filter') == 'daily' ? 'btn-dark' : 'btn-outline-dark' }}">Daily</a>
+                    <a href="{{ route('reports.index', ['filter' => 'weekly', 'date_mode' => $dateMode]) }}" class="btn btn-sm {{ request('filter') == 'weekly' ? 'btn-dark' : 'btn-outline-dark' }}">Weekly</a>
+                    <a href="{{ route('reports.index', ['filter' => 'monthly', 'date_mode' => $dateMode]) }}" class="btn btn-sm {{ request('filter') == 'monthly' || (!request()->has('filter') && !request()->has('start_date')) ? 'btn-dark' : 'btn-outline-dark' }}">Monthly</a>
+                    <a href="{{ route('reports.index', ['filter' => 'yearly', 'date_mode' => $dateMode]) }}" class="btn btn-sm {{ request('filter') == 'yearly' ? 'btn-dark' : 'btn-outline-dark' }}">Yearly</a>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small fw-semibold text-uppercase" style="color:#8c7e6c; letter-spacing:0.6px;">View By:</span>
+                    <div class="date-mode-pills">
+                        <a href="{{ route('reports.index', ['date_mode' => 'usage', 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d')]) }}"
+                           class="date-mode-pill {{ $dateMode === 'usage' ? 'active' : '' }}">
+                            Actual Usage Date
+                        </a>
+                        <a href="{{ route('reports.index', ['date_mode' => 'payment', 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d')]) }}"
+                           class="date-mode-pill {{ $dateMode === 'payment' ? 'active' : '' }}">
+                            Payment Date
+                        </a>
+                    </div>
                 </div>
             </div>
         </div>
@@ -70,17 +117,28 @@
             <div class="col-12">
                 <div class="card" style="border-radius: 12px; border: 1px solid #eae2d5; box-shadow: 0 4px 15px rgba(0,0,0,0.02);">
                     <div class="card-body">
-                        <form method="GET" action="{{ route('reports.index') }}" class="row align-items-end">
-                            <div class="col-md-4 mb-3 mb-md-0">
+                        <form method="GET" action="{{ route('reports.index') }}" class="row g-3 align-items-end">
+                            <div class="col-md-3">
+                                <label class="form-label" style="font-size:0.8rem; font-weight:600; color:#8c7e6c; text-transform:uppercase;">Date Basis</label>
+                                <select name="date_mode" class="form-select">
+                                    <option value="usage" {{ $dateMode === 'usage' ? 'selected' : '' }}>Actual Usage Date (Session Date)</option>
+                                    <option value="payment" {{ $dateMode === 'payment' ? 'selected' : '' }}>Payment Date (Cash Received)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
                                 <label class="form-label" style="font-size:0.8rem; font-weight:600; color:#8c7e6c; text-transform:uppercase;">From Date</label>
                                 <input type="date" name="start_date" class="form-control" value="{{ request('start_date', $startDate->format('Y-m-d')) }}">
                             </div>
-                            <div class="col-md-4 mb-3 mb-md-0">
+                            <div class="col-md-3">
                                 <label class="form-label" style="font-size:0.8rem; font-weight:600; color:#8c7e6c; text-transform:uppercase;">To Date</label>
                                 <input type="date" name="end_date" class="form-control" value="{{ request('end_date', $endDate->format('Y-m-d')) }}">
                             </div>
-                            <div class="col-md-4">
-                                <button type="submit" class="btn w-100" style="background:#121212; color:#fff; font-weight:600; border-radius:8px; padding:0.6rem;">Generate Report</button>
+                            <div class="col-md-3 d-flex gap-2">
+                                <button type="submit" class="btn flex-grow-1" style="background:#121212; color:#fff; font-weight:600; border-radius:8px; padding:0.6rem;">Generate Report</button>
+                                <a href="{{ route('reports.index', ['date_mode' => $dateMode, 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d'), 'export' => 'csv']) }}"
+                                   class="btn btn-outline-dark d-flex align-items-center" style="border-radius:8px; font-weight:600;" title="Export filtered bookings to CSV">
+                                    <i class="fe fe-download"></i>
+                                </a>
                             </div>
                         </form>
                     </div>
@@ -90,31 +148,44 @@
 
         <!-- KPIs -->
         <div class="row mb-4">
-            <div class="col-lg-4 col-md-12 mb-4 mb-lg-0">
-                <div class="kpi-card">
-                    <div class="kpi-icon" style="background: rgba(46, 204, 113, 0.1); color: #2ecc71;">
-                        <i class="fe fe-dollar-sign"></i>
+            <div class="col-lg-3 col-md-6 mb-4 mb-lg-0">
+                <div class="kpi-card {{ $dateMode === 'payment' ? 'is-active' : '' }}">
+                    <div class="kpi-icon" style="background: rgba(46, 204, 113, 0.12); color: #2ecc71;">
+                        <i class="fe fe-credit-card"></i>
                     </div>
-                    <div class="kpi-value">£{{ number_format($totalRevenue, 2) }}</div>
-                    <div class="kpi-label">Total Revenue</div>
+                    <div class="kpi-value">£{{ number_format($paymentDateRevenue, 2) }}</div>
+                    <div class="kpi-label">Revenue (Payment Date)</div>
+                    <div class="kpi-sub">{{ $paymentDateBookingsCount }} booking(s) paid in range</div>
                 </div>
             </div>
-            <div class="col-lg-4 col-md-12 mb-4 mb-lg-0">
+            <div class="col-lg-3 col-md-6 mb-4 mb-lg-0">
+                <div class="kpi-card {{ $dateMode === 'usage' ? 'is-active' : '' }}">
+                    <div class="kpi-icon" style="background: rgba(198, 163, 77, 0.14); color: #aa8632;">
+                        <i class="fe fe-clock"></i>
+                    </div>
+                    <div class="kpi-value">£{{ number_format($usageDateRevenue, 2) }}</div>
+                    <div class="kpi-label">Revenue (Usage Date)</div>
+                    <div class="kpi-sub">{{ $usageDateBookingsCount }} session(s) scheduled in range</div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-md-6 mb-4 mb-md-0">
                 <div class="kpi-card">
                     <div class="kpi-icon" style="background: rgba(52, 152, 219, 0.1); color: #3498db;">
                         <i class="fe fe-calendar"></i>
                     </div>
                     <div class="kpi-value">{{ $totalBookings }}</div>
-                    <div class="kpi-label">Total Bookings</div>
+                    <div class="kpi-label">Bookings ({{ $dateMode === 'payment' ? 'Paid' : 'Used' }})</div>
+                    <div class="kpi-sub">Filtered by {{ $dateMode === 'payment' ? 'Payment Date' : 'Actual Usage Date' }}</div>
                 </div>
             </div>
-            <div class="col-lg-4 col-md-12">
+            <div class="col-lg-3 col-md-6">
                 <div class="kpi-card">
                     <div class="kpi-icon" style="background: rgba(230, 126, 34, 0.1); color: #e67e22;">
                         <i class="fe fe-tag"></i>
                     </div>
                     <div class="kpi-value">£{{ number_format($totalDiscounts, 2) }}</div>
                     <div class="kpi-label">Discounts Given</div>
+                    <div class="kpi-sub">{{ $startDate->format('d M') }} – {{ $endDate->format('d M Y') }}</div>
                 </div>
             </div>
         </div>
@@ -123,8 +194,12 @@
         <div class="row mb-4">
             <div class="col-12">
                 <div class="card" style="border-radius: 12px; border: 1px solid #eae2d5; box-shadow: 0 4px 15px rgba(0,0,0,0.02);">
-                    <div class="card-header border-bottom-0">
-                        <h3 class="card-title">Revenue Trends</h3>
+                    <div class="card-header border-bottom-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <h3 class="card-title mb-0">Revenue Trends: Payment Date vs Actual Usage Date</h3>
+                            <small class="text-muted">Compare cash collected on payment date against chair revenue earned on the actual session date.</small>
+                        </div>
+                        <span class="badge bg-dark">Active Charts Filter: {{ $dateMode === 'payment' ? 'Payment Date' : 'Actual Usage Date' }}</span>
                     </div>
                     <div class="card-body">
                         <div id="revenue-chart"></div>
@@ -200,6 +275,107 @@
             </div>
         </div>
 
+        <!-- BOOKINGS BREAKDOWN TABLE (PAYMENT DATE VS USAGE DATE) -->
+        <div class="row mt-2">
+            <div class="col-12">
+                <div class="card" style="border-radius: 12px; border: 1px solid #eae2d5; box-shadow: 0 4px 15px rgba(0,0,0,0.02);">
+                    <div class="card-header border-bottom-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <h3 class="card-title mb-0">
+                                Chair Bookings Breakdown ({{ $dateMode === 'payment' ? 'Filtered by Payment Date' : 'Filtered by Actual Usage Date' }})
+                            </h3>
+                            <small class="text-muted">Showing {{ $bookings->count() }} booking(s) between {{ $startDate->format('d M Y') }} and {{ $endDate->format('d M Y') }}.</small>
+                        </div>
+                        <a href="{{ route('reports.index', ['date_mode' => $dateMode, 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d'), 'export' => 'csv']) }}"
+                           class="btn btn-sm btn-outline-dark">
+                            <i class="fe fe-download"></i> Export CSV
+                        </a>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Booking</th>
+                                        <th>Customer / Account</th>
+                                        <th>Chair(s)</th>
+                                        <th>Payment Date</th>
+                                        <th>Actual Usage Date</th>
+                                        <th>Hours</th>
+                                        <th>Status</th>
+                                        <th class="text-end">Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse($bookings as $booking)
+                                        <tr>
+                                            <td>
+                                                <a href="{{ route('bookings.show', $booking->id) }}" class="fw-bold text-dark">
+                                                    #{{ $booking->id }}
+                                                </a>
+                                            </td>
+                                            <td>
+                                                <div class="fw-semibold">{{ $booking->user->name ?? ($booking->guest_name ?? 'Guest') }}</div>
+                                                <small class="text-muted">{{ $booking->user->email ?? ($booking->guest_email ?? '—') }}</small>
+                                                @if(!$booking->user_id)
+                                                    <span class="badge bg-secondary ms-1" style="font-size:0.65rem;">Guest</span>
+                                                @endif
+                                            </td>
+                                            <td>
+                                                @forelse($booking->chairs as $chair)
+                                                    <span class="badge bg-light text-dark border">{{ $chair->name }}</span>
+                                                @empty
+                                                    <span class="text-muted">—</span>
+                                                @endforelse
+                                            </td>
+                                            <td>
+                                                @if($booking->paid_at)
+                                                    <span class="fw-semibold text-success">
+                                                        {{ $booking->paid_at->copy()->timezone(config('app.timezone'))->format('d M Y') }}
+                                                    </span>
+                                                    <br>
+                                                    <small class="text-muted">{{ $booking->paid_at->copy()->timezone(config('app.timezone'))->format('h:i A') }}</small>
+                                                @else
+                                                    <span class="badge bg-light text-muted border">Unpaid</span>
+                                                @endif
+                                            </td>
+                                            <td>
+                                                <span class="fw-semibold">
+                                                    {{ optional($booking->start_datetime)->format('d M Y') ?? '—' }}
+                                                </span>
+                                                <br>
+                                                <small class="text-muted">
+                                                    {{ optional($booking->start_datetime)->format('h:i A') }} – {{ optional($booking->end_datetime)->format('h:i A') }}
+                                                </small>
+                                            </td>
+                                            <td>{{ $booking->duration_hours }} hrs</td>
+                                            <td>
+                                                <span class="badge {{ in_array($booking->status, ['confirmed', 'completed']) ? 'bg-success' : (str_starts_with($booking->status, 'cancelled') ? 'bg-danger' : 'bg-warning text-dark') }}">
+                                                    {{ ucwords(str_replace('_', ' ', $booking->status)) }}
+                                                </span>
+                                            </td>
+                                            <td class="text-end fw-bold">
+                                                £{{ number_format((float) $booking->total_amount, 2) }}
+                                                @if((float) $booking->package_hours_used > 0)
+                                                    <br><small class="text-info fw-normal">{{ $booking->package_hours_used }}h package</small>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="8" class="text-center text-muted py-4">
+                                                No chair bookings matched this {{ $dateMode === 'payment' ? 'payment date' : 'actual usage date' }} range.
+                                            </td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     </div>
 </div>
 @endsection
@@ -209,31 +385,31 @@
 <script>
     $(document).ready(function() {
 
-        // Revenue Chart (Premium Smooth Area)
-        var trendRevenues = {!! json_encode($trendRevenues) !!}.map(Number);
+        // Revenue Chart (Payment Date vs Actual Usage Date)
+        var trendPaymentRevenues = {!! json_encode($trendPaymentRevenues) !!}.map(Number);
+        var trendUsageRevenues = {!! json_encode($trendUsageRevenues) !!}.map(Number);
         var optionsRevenue = {
             series: [{
-                name: 'Revenue',
-                data: trendRevenues
+                name: 'By Payment Date (Cashflow)',
+                data: trendPaymentRevenues
+            }, {
+                name: 'By Actual Usage Date (Sessions)',
+                data: trendUsageRevenues
             }],
             chart: {
                 height: 350,
                 type: 'area',
                 toolbar: { show: false },
-                fontFamily: 'Montserrat, sans-serif',
-                dropShadow: {
-                    enabled: true,
-                    top: 10,
-                    left: 0,
-                    blur: 8,
-                    color: '#2ecc71',
-                    opacity: 0.2
-                }
+                fontFamily: 'Montserrat, sans-serif'
             },
-            colors: ['#2ecc71'],
+            colors: ['#2ecc71', '#c6a34d'],
             stroke: {
                 curve: 'smooth',
                 width: 3
+            },
+            legend: {
+                position: 'top',
+                horizontalAlign: 'right'
             },
             fill: {
                 type: 'gradient',

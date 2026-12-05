@@ -16,6 +16,7 @@ class ReportController extends Controller
     {
         $dateMode = Booking::resolveDateMode($request->input('date_mode'));
         $dateColumn = Booking::dateColumnForMode($dateMode);
+        $operatingHours = (int) $request->input('operating_hours', 12) === 24 ? 24 : 12;
         $bookingType = in_array($request->input('booking_type'), [Booking::BOOKING_TYPE_CHAIR, Booking::BOOKING_TYPE_STUDIO], true)
             ? $request->input('booking_type')
             : 'all';
@@ -250,8 +251,13 @@ class ReportController extends Controller
             ->whereIn('status', ['pending_approval', 'pending_payment'])
             ->count();
 
+        // 10. Weekly & Monthly Chair Hours Booked + Utilisation Rates (12h vs 24h)
+        [$weeklyUtilisation, $monthlyUtilisation, $totalChairHoursBooked, $overallUtilisationPct] =
+            $this->buildChairUtilisationBreakdown($startDate, $endDate, $dateMode, $operatingHours);
+
         return view('admin.reports.index', compact(
             'dateMode',
+            'operatingHours',
             'bookingType',
             'startDate',
             'endDate',
@@ -283,8 +289,103 @@ class ReportController extends Controller
             'upcomingCommittedRevenue',
             'upcomingCommittedCount',
             'upcomingPendingRevenue',
-            'upcomingPendingCount'
+            'upcomingPendingCount',
+            'weeklyUtilisation',
+            'monthlyUtilisation',
+            'totalChairHoursBooked',
+            'overallUtilisationPct'
         ));
+    }
+
+    private function buildChairUtilisationBreakdown(
+        Carbon $startDate,
+        Carbon $endDate,
+        string $dateMode,
+        int $operatingHours
+    ): array {
+        $activeChairs = max(1, Chair::where('status', '!=', 'maintenance')->count());
+        $dateCol = Booking::dateColumnForMode($dateMode);
+
+        $rows = DB::table('booking_chairs')
+            ->join('bookings', 'booking_chairs.booking_id', '=', 'bookings.id')
+            ->where('bookings.booking_type', Booking::BOOKING_TYPE_CHAIR)
+            ->whereIn('bookings.status', ['confirmed', 'completed'])
+            ->when($dateMode === Booking::DATE_MODE_PAYMENT, fn ($q) => $q->whereNotNull('bookings.paid_at'))
+            ->whereBetween("bookings.{$dateCol}", [$startDate, $endDate])
+            ->get(['booking_chairs.start_time', 'booking_chairs.end_time']);
+
+        $weeklyHours = [];
+        $monthlyHours = [];
+        $totalHours = 0.0;
+
+        foreach ($rows as $r) {
+            $s = Carbon::parse($r->start_time);
+            $e = Carbon::parse($r->end_time);
+            $hrs = max(0, $s->diffInMinutes($e, false) / 60);
+            $totalHours += $hrs;
+
+            $wKey = $s->copy()->startOfWeek()->format('Y-m-d');
+            $monthlyKey = $s->format('Y-m');
+
+            $weeklyHours[$wKey] = ($weeklyHours[$wKey] ?? 0.0) + $hrs;
+            $monthlyHours[$monthlyKey] = ($monthlyHours[$monthlyKey] ?? 0.0) + $hrs;
+        }
+
+        // Build ordered weekly buckets across [$startDate, $endDate]
+        $weekly = [];
+        $cursor = $startDate->copy()->startOfWeek();
+        $endLimit = $endDate->copy()->startOfDay();
+        while ($cursor->lte($endLimit)) {
+            $wStart = $cursor->copy();
+            $wEnd = $cursor->copy()->endOfWeek();
+            $effStart = $wStart->lt($startDate) ? $startDate->copy()->startOfDay() : $wStart->copy()->startOfDay();
+            $effEnd = $wEnd->gt($endDate) ? $endDate->copy()->startOfDay() : $wEnd->copy()->startOfDay();
+            $days = max(1, $effStart->diffInDays($effEnd) + 1);
+
+            $wKey = $wStart->format('Y-m-d');
+            $booked = round($weeklyHours[$wKey] ?? 0.0, 1);
+            $capacity = $activeChairs * $operatingHours * $days;
+            $pct = $capacity > 0 ? round(($booked / $capacity) * 100, 1) : 0.0;
+
+            $weekly[] = [
+                'label' => $wStart->format('d M') . ' – ' . $wEnd->format('d M'),
+                'booked_hours' => $booked,
+                'capacity_hours' => $capacity,
+                'utilisation_pct' => $pct,
+            ];
+            $cursor->addWeek();
+        }
+
+        // Build ordered monthly buckets across [$startDate, $endDate]
+        $monthly = [];
+        $mCursor = $startDate->copy()->startOfMonth();
+        $mEndLimit = $endDate->copy()->startOfMonth();
+        while ($mCursor->lte($mEndLimit)) {
+            $mStart = $mCursor->copy()->startOfMonth();
+            $mEnd = $mCursor->copy()->endOfMonth();
+            $effStart = $mStart->lt($startDate) ? $startDate->copy()->startOfDay() : $mStart->copy()->startOfDay();
+            $effEnd = $mEnd->gt($endDate) ? $endDate->copy()->startOfDay() : $mEnd->copy()->startOfDay();
+            $days = max(1, $effStart->diffInDays($effEnd) + 1);
+
+            $mKey = $mStart->format('Y-m');
+            $booked = round($monthlyHours[$mKey] ?? 0.0, 1);
+            $capacity = $activeChairs * $operatingHours * $days;
+            $pct = $capacity > 0 ? round(($booked / $capacity) * 100, 1) : 0.0;
+
+            $monthly[] = [
+                'label' => $mStart->format('M Y'),
+                'booked_hours' => $booked,
+                'capacity_hours' => $capacity,
+                'utilisation_pct' => $pct,
+            ];
+            $mCursor->addMonth();
+        }
+
+        $totalDays = max(1, $startDate->copy()->startOfDay()->diffInDays($endDate->copy()->startOfDay()) + 1);
+        $totalCapacity = $activeChairs * $operatingHours * $totalDays;
+        $overallPct = $totalCapacity > 0 ? round(($totalHours / $totalCapacity) * 100, 1) : 0.0;
+
+        return [$weekly, $monthly, round($totalHours, 1), $overallPct];
     }
 
     private function buildCustomerBreakdown(Carbon $startDate, Carbon $endDate, string $dateMode)

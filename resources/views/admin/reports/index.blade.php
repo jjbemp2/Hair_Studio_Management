@@ -155,11 +155,18 @@
                         <option value="studio_hire" {{ ($bookingType ?? 'all') === 'studio_hire' ? 'selected' : '' }}>Full Studio Hire</option>
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
+                    <label class="form-label mb-1" style="font-size:0.75rem; font-weight:700; color:#8c7e6c; text-transform:uppercase; letter-spacing:0.5px;">Operating Day</label>
+                    <select name="operating_hours" class="form-select">
+                        <option value="12" {{ ($operatingHours ?? 12) === 12 ? 'selected' : '' }}>12 Hours / Day</option>
+                        <option value="24" {{ ($operatingHours ?? 12) === 24 ? 'selected' : '' }}>24 Hours / Day</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
                     <label class="form-label mb-1" style="font-size:0.75rem; font-weight:700; color:#8c7e6c; text-transform:uppercase; letter-spacing:0.5px;">From Date</label>
                     <input type="date" name="start_date" class="form-control" value="{{ request('start_date', $startDate->format('Y-m-d')) }}">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label mb-1" style="font-size:0.75rem; font-weight:700; color:#8c7e6c; text-transform:uppercase; letter-spacing:0.5px;">To Date</label>
                     <input type="date" name="end_date" class="form-control" value="{{ request('end_date', $endDate->format('Y-m-d')) }}">
                 </div>
@@ -256,6 +263,46 @@
                     </div>
                     <div class="card-body">
                         <div id="revenue-chart"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- WEEKLY & MONTHLY CHAIR HOURS + UTILISATION (12H / 24H) -->
+        <div class="row g-4 mb-4">
+            <div class="col-12">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <h4 class="fw-bold mb-0">Chair Hours &amp; Utilisation ({{ $operatingHours }}-Hour Operating Day)</h4>
+                        <small class="text-muted">Total Chair Hours Booked: <strong>{{ $totalChairHoursBooked }} hrs</strong> · Overall Utilisation: <strong>{{ $overallUtilisationPct }}%</strong></small>
+                    </div>
+                    <div class="date-mode-pills">
+                        <a href="{{ route('reports.index', array_merge(request()->query(), ['operating_hours' => 12, 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d')])) }}"
+                           class="date-mode-pill {{ ($operatingHours ?? 12) === 12 ? 'active' : '' }}">12-Hour Day</a>
+                        <a href="{{ route('reports.index', array_merge(request()->query(), ['operating_hours' => 24, 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d')])) }}"
+                           class="date-mode-pill {{ ($operatingHours ?? 12) === 24 ? 'active' : '' }}">24-Hour Day</a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6 col-md-12">
+                <div class="card report-card h-100">
+                    <div class="card-header border-bottom-0">
+                        <h3 class="card-title mb-0">Weekly Chair Hours &amp; Utilisation %</h3>
+                        <small class="text-muted">Booked chair hours vs % of {{ $operatingHours }}h/day capacity.</small>
+                    </div>
+                    <div class="card-body">
+                        <div id="weekly-utilisation-chart"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6 col-md-12">
+                <div class="card report-card h-100">
+                    <div class="card-header border-bottom-0">
+                        <h3 class="card-title mb-0">Monthly Chair Hours &amp; Utilisation %</h3>
+                        <small class="text-muted">Monthly booked hours &amp; occupancy rate.</small>
+                    </div>
+                    <div class="card-body">
+                        <div id="monthly-utilisation-chart"></div>
                     </div>
                 </div>
             </div>
@@ -923,6 +970,37 @@
             ],
             legend: { position: 'top', horizontalAlign: 'right' }
         }).render();
+
+        // Weekly & Monthly Chair Hours + Utilisation Charts
+        function renderUtilisationChart(selector, rows) {
+            var labels = rows.map(function(r) { return r.label; });
+            var hours = rows.map(function(r) { return Number(r.booked_hours); });
+            var pcts = rows.map(function(r) { return Number(r.utilisation_pct); });
+            new ApexCharts(document.querySelector(selector), {
+                series: [{
+                    name: 'Chair Hours Booked',
+                    type: 'column',
+                    data: hours
+                }, {
+                    name: 'Utilisation (%)',
+                    type: 'line',
+                    data: pcts
+                }],
+                chart: { height: 300, type: 'line', toolbar: { show: false }, fontFamily: 'Montserrat, sans-serif' },
+                colors: ['#3498db', '#2ecc71'],
+                stroke: { width: [0, 3], curve: 'smooth' },
+                plotOptions: { bar: { borderRadius: 5, columnWidth: '45%' } },
+                dataLabels: { enabled: false },
+                xaxis: { categories: labels },
+                yaxis: [
+                    { title: { text: 'Hours' }, labels: { formatter: function(v) { return v.toFixed(0) + 'h'; } } },
+                    { opposite: true, min: 0, max: 100, title: { text: 'Utilisation %' }, labels: { formatter: function(v) { return v.toFixed(0) + '%'; } } }
+                ],
+                legend: { position: 'top', horizontalAlign: 'right' }
+            }).render();
+        }
+        renderUtilisationChart('#weekly-utilisation-chart', {!! json_encode($weeklyUtilisation) !!});
+        renderUtilisationChart('#monthly-utilisation-chart', {!! json_encode($monthlyUtilisation) !!});
 
         // Live search for Customer / Account Breakdown table
         $('#customer-search-input').on('input', function() {

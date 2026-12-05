@@ -28,6 +28,23 @@ class DashboardController extends Controller
         $today_package_revenue = (float) \App\Models\UserPackage::whereDate('created_at', $today)->sum('price_paid');
         $today_revenue = $today_usage_revenue + $today_package_revenue;
         $today_payment_revenue = $today_payment_chair_revenue + $today_package_revenue;
+
+        // Monthly KPIs so dashboard always shows rich business context
+        $monthStart = Carbon::now()->startOfMonth();
+        $monthEnd = Carbon::now()->endOfMonth();
+        $month_revenue = (float) Booking::whereBetween('start_datetime', [$monthStart, $monthEnd])
+            ->revenueEligible()
+            ->sum('total_amount')
+            + (float) \App\Models\UserPackage::whereBetween('created_at', [$monthStart, $monthEnd])->sum('price_paid');
+        $month_bookings = Booking::whereBetween('start_datetime', [$monthStart, $monthEnd])->count();
+
+        $activeChairs = max(1, \App\Models\Chair::where('status', '!=', 'maintenance')->count());
+        $monthChairHours = (float) Booking::whereBetween('start_datetime', [$monthStart, $monthEnd])
+            ->ofType(Booking::BOOKING_TYPE_CHAIR)
+            ->revenueEligible()
+            ->sum('duration_hours');
+        $daysInMonth = max(1, (int) Carbon::now()->daysInMonth);
+        $month_utilisation = round(($monthChairHours / ($activeChairs * 12 * $daysInMonth)) * 100, 1);
             
         $active_stylists = User::where(function($q) {
             $q->where('role', 'hairstylist')
@@ -52,6 +69,10 @@ class DashboardController extends Controller
             'today_payment_revenue' => $today_payment_revenue,
             'today_payment_chair_revenue' => $today_payment_chair_revenue,
             'today_package_revenue' => $today_package_revenue,
+            'month_revenue' => $month_revenue,
+            'month_bookings' => $month_bookings,
+            'month_chair_hours' => $monthChairHours,
+            'month_utilisation' => $month_utilisation,
             'total_customers' => $total_customers,
             'total_users' => User::count(),
             'missed_bookings_month' => \App\Models\MissedBooking::whereMonth('requested_date', now()->month)
@@ -81,16 +102,20 @@ class DashboardController extends Controller
                 return $stylist['status'] === 'Active' ? 1 : 0;
             })->take(4)->values()->toArray(),
 
-            // Today's appointments schedule
+            // Upcoming appointments (next 7 days, fallback from today)
             'appointments' => Booking::with(['user', 'chairs'])
-                ->whereDate('start_datetime', $today)
+                ->where('start_datetime', '>=', $today)
+                ->where('start_datetime', '<=', Carbon::today()->addDays(7)->endOfDay())
+                ->whereNotIn('status', ['cancelled', 'cancelled_late_response'])
                 ->orderBy('start_datetime')
-                ->take(6)->get()->map(function($b) {
+                ->take(8)->get()->map(function($b) {
                     return [
+                        'id' => $b->id,
+                        'date' => Carbon::parse($b->start_datetime)->format('d M'),
                         'time' => Carbon::parse($b->start_datetime)->format('h:i A'),
-                        'customer' => $b->user ? $b->user->name : 'Guest',
-                        'service' => $b->chairs->pluck('name')->implode(', '),
-                        'stylist' => 'N/A', // Update if bookings have specific stylists assigned
+                        'customer' => $b->user ? $b->user->name : ($b->guest_name ?? 'Guest'),
+                        'service' => $b->isStudioHire() ? 'Full Studio Hire' : ($b->chairs->pluck('name')->implode(', ') ?: 'Chair'),
+                        'is_studio' => $b->isStudioHire(),
                         'price' => $b->total_amount,
                         'status' => ucfirst(str_replace('_', ' ', $b->status))
                     ];

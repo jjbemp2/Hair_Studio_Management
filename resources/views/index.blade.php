@@ -271,29 +271,32 @@
             <div class="row g-3 kpi-strip mb-4">
                 <div class="col-sm-6 col-xl-3">
                     <div class="kpi-card">
-                        <div class="kpi-icon" style="background: rgba(198,163,77,0.1); color: var(--salon-gold);">
+                        <div class="kpi-icon" style="background: rgba(46,204,113,0.12); color: var(--accent-green);">
+                            <i class="fe fe-trending-up"></i>
+                        </div>
+                        <div class="kpi-value">£{{ number_format($stats['month_revenue'] ?? 0, 2) }}</div>
+                        <div class="kpi-label">This Month Revenue</div>
+                        <div style="font-size: 0.7rem; color: #8c7e6c; margin-top: 4px;">{{ $stats['month_bookings'] ?? 0 }} bookings this month</div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="kpi-card">
+                        <div class="kpi-icon" style="background: rgba(198,163,77,0.12); color: var(--salon-gold);">
+                            <i class="fe fe-clock"></i>
+                        </div>
+                        <div class="kpi-value">{{ $stats['month_utilisation'] ?? 0 }}%</div>
+                        <div class="kpi-label">Chair Utilisation (12h)</div>
+                        <div style="font-size: 0.7rem; color: #8c7e6c; margin-top: 4px;">{{ $stats['month_chair_hours'] ?? 0 }} hrs booked this month</div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="kpi-card">
+                        <div class="kpi-icon" style="background: rgba(52,152,219,0.12); color: var(--accent-blue);">
                             <i class="fe fe-calendar"></i>
                         </div>
                         <div class="kpi-value">{{ $stats['today_appointments'] }}</div>
                         <div class="kpi-label">Today's Appointments</div>
-                    </div>
-                </div>
-                <div class="col-sm-6 col-xl-3">
-                    <div class="kpi-card">
-                        <div class="kpi-icon" style="background: rgba(46,204,113,0.1); color: var(--accent-green);">
-                            <i class="fe fe-scissors"></i>
-                        </div>
-                        <div class="kpi-value">{{ $stats['active_stylists'] }}</div>
-                        <div class="kpi-label">Active Stylists</div>
-                    </div>
-                </div>
-                <div class="col-sm-6 col-xl-3">
-                    <div class="kpi-card">
-                        <div class="kpi-icon" style="background: rgba(52,152,219,0.1); color: var(--accent-blue);">
-                            <i class="fe fe-users"></i>
-                        </div>
-                        <div class="kpi-value">{{ $stats['total_customers'] }}</div>
-                        <div class="kpi-label">Total Customers</div>
+                        <div style="font-size: 0.7rem; color: #8c7e6c; margin-top: 4px;">{{ $stats['total_customers'] }} registered customers</div>
                     </div>
                 </div>
                 <div class="col-sm-6 col-xl-3">
@@ -303,8 +306,36 @@
                         </div>
                         <div class="kpi-value">{{ $stats['missed_bookings_month'] ?? 0 }}</div>
                         <div class="kpi-label">Missed Bookings (No Capacity)</div>
-                        <div style="font-size: 0.65rem; color: #999; margin-top: 5px;">This Month</div>
+                        <div style="font-size: 0.7rem; color: #8c7e6c; margin-top: 4px;">This Month</div>
                     </div>
+                </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="row g-3 mb-4">
+                <div class="col-sm-6 col-xl-3">
+                    <a href="{{ route('bookings.calendar') }}" class="quick-action-btn mb-0">
+                        <i class="fe fe-calendar"></i>
+                        <span>Open Booking Calendar</span>
+                    </a>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <a href="{{ route('bookings.index') }}" class="quick-action-btn mb-0">
+                        <i class="fe fe-list"></i>
+                        <span>Manage Bookings &amp; Studio Hire</span>
+                    </a>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <a href="{{ route('reports.index') }}" class="quick-action-btn mb-0">
+                        <i class="fe fe-pie-chart"></i>
+                        <span>Advanced Analytics &amp; Reports</span>
+                    </a>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <a href="{{ route('chairs.index') }}" class="quick-action-btn mb-0">
+                        <i class="fe fe-grid"></i>
+                        <span>Chairs &amp; Studio Inventory</span>
+                    </a>
                 </div>
             </div>
 
@@ -325,38 +356,40 @@
                 <!-- Appointment Schedule -->
                 <div class="col-xl-8">
                     <div class="panel-card">
-                        <h5>Today's Appointment Schedule</h5>
+                        <h5>Upcoming Schedule (Next 7 Days)</h5>
                         <div class="table-responsive">
                             <table class="table table-appointments mb-0">
                                 <thead>
                                     <tr>
-                                        <th>Time</th>
+                                        <th>Date &amp; Time</th>
                                         <th>Customer</th>
-                                        <th>Service Required</th>
-                                        <th>Stylist assigned</th>
+                                        <th>Space / Chair</th>
                                         <th>Amount</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach($stats['appointments'] as $appt)
+                                    @forelse($stats['appointments'] as $appt)
                                         <tr>
-                                            <td class="fw-bold" style="color: var(--salon-dark-gold);">{{ $appt['time'] }}</td>
+                                            <td class="fw-bold" style="color: var(--salon-dark-gold);">{{ $appt['date'] }} · {{ $appt['time'] }}</td>
                                             <td class="fw-semibold">{{ $appt['customer'] }}</td>
-                                            <td>{{ $appt['service'] }}</td>
-                                            <td>{{ $appt['stylist'] }}</td>
-                                            <td class="fw-bold">£{{ number_format($appt['price']) }}</td>
                                             <td>
-                                                @if($appt['status'] == 'Completed')
-                                                    <span class="badge-appt completed">{{ $appt['status'] }}</span>
-                                                @elseif($appt['status'] == 'In Progress')
-                                                    <span class="badge-appt progress">{{ $appt['status'] }}</span>
+                                                @if(!empty($appt['is_studio']))
+                                                    <span class="badge text-white" style="background:#461111;">{{ $appt['service'] }}</span>
                                                 @else
-                                                    <span class="badge-appt scheduled">{{ $appt['status'] }}</span>
+                                                    {{ $appt['service'] }}
                                                 @endif
                                             </td>
+                                            <td class="fw-bold">£{{ number_format($appt['price'], 2) }}</td>
+                                            <td>
+                                                <span class="badge-appt scheduled">{{ $appt['status'] }}</span>
+                                            </td>
                                         </tr>
-                                    @endforeach
+                                    @empty
+                                        <tr>
+                                            <td colspan="5" class="text-center text-muted py-4">No upcoming bookings in the next 7 days.</td>
+                                        </tr>
+                                    @endforelse
                                 </tbody>
                             </table>
                         </div>

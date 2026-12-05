@@ -68,8 +68,11 @@
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <span class="text-muted small">{{ $bookings->count() }} record(s)</span>
                                 @if(auth()->user()?->canManageChairBookings())
+                                    <button type="button" class="btn btn-sm px-3" style="background:#c6a34d; color:#fff; font-weight:600;" data-bs-toggle="modal" data-bs-target="#studioHireModal">
+                                        <i class="fe fe-home"></i> Create Studio Hire
+                                    </button>
                                     <a href="{{ route('stylist.book') }}" class="btn btn-dark btn-sm">
-                                        <i class="fe fe-plus"></i> Add Booking Manually
+                                        <i class="fe fe-plus"></i> Add Chair Booking
                                     </a>
                                 @endif
                             </div>
@@ -78,26 +81,34 @@
                     <div class="card-body">
                         <form method="GET" action="{{ route('bookings.index') }}" class="bookings-filter-bar">
                             <div class="row g-2 align-items-end">
-                                <div class="col-lg-3 col-md-4">
-                                    <label class="form-label small fw-bold text-muted text-uppercase mb-1">Filter By Date Type</label>
+                                <div class="col-lg-2 col-md-3">
+                                    <label class="form-label small fw-bold text-muted text-uppercase mb-1">Booking Type</label>
+                                    <select name="booking_type" class="form-select form-select-sm">
+                                        <option value="all" {{ ($bookingType ?? 'all') === 'all' ? 'selected' : '' }}>All Bookings</option>
+                                        <option value="chair" {{ ($bookingType ?? 'all') === 'chair' ? 'selected' : '' }}>Chair Bookings</option>
+                                        <option value="studio_hire" {{ ($bookingType ?? 'all') === 'studio_hire' ? 'selected' : '' }}>Full Studio Hire</option>
+                                    </select>
+                                </div>
+                                <div class="col-lg-2 col-md-3">
+                                    <label class="form-label small fw-bold text-muted text-uppercase mb-1">Date Type</label>
                                     <select name="date_mode" class="form-select form-select-sm">
                                         <option value="usage" {{ ($dateMode ?? 'usage') === 'usage' ? 'selected' : '' }}>Actual Usage Date</option>
                                         <option value="payment" {{ ($dateMode ?? 'usage') === 'payment' ? 'selected' : '' }}>Payment Date</option>
                                     </select>
                                 </div>
-                                <div class="col-lg-2 col-md-4">
+                                <div class="col-lg-2 col-md-3">
                                     <label class="form-label small fw-bold text-muted text-uppercase mb-1">From Date</label>
                                     <input type="date" name="start_date" class="form-control form-control-sm" value="{{ $startDate ?? '' }}">
                                 </div>
-                                <div class="col-lg-2 col-md-4">
+                                <div class="col-lg-2 col-md-3">
                                     <label class="form-label small fw-bold text-muted text-uppercase mb-1">To Date</label>
                                     <input type="date" name="end_date" class="form-control form-control-sm" value="{{ $endDate ?? '' }}">
                                 </div>
-                                <div class="col-lg-5 col-md-12 d-flex flex-wrap gap-2 justify-content-lg-end">
+                                <div class="col-lg-4 col-md-12 d-flex flex-wrap gap-2 justify-content-lg-end">
                                     <button type="submit" class="btn btn-sm btn-dark px-3">Filter</button>
                                     <a href="{{ route('bookings.index', ['date_mode' => 'payment', 'start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]) }}" class="btn btn-sm btn-outline-success">Paid Today</a>
                                     <a href="{{ route('bookings.index', ['date_mode' => 'usage', 'start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]) }}" class="btn btn-sm btn-outline-secondary">Used Today</a>
-                                    @if(!empty($startDate) || !empty($endDate))
+                                    @if(!empty($startDate) || !empty($endDate) || ($bookingType ?? 'all') !== 'all')
                                         <a href="{{ route('bookings.index') }}" class="btn btn-sm btn-outline-danger">Reset</a>
                                     @endif
                                 </div>
@@ -177,13 +188,18 @@
                                                 @endif
                                             </td>
                                             <td>
-                                                @forelse($b->chairs as $c)
-                                                    <span class="badge bg-light text-dark border">{{ $c->name }}</span>
-                                                @empty
-                                                    <span class="text-muted">—</span>
-                                                @endforelse
-                                                @if($b->setup_type && $b->setup_type !== 'any')
-                                                    <br><small class="text-muted"><strong>Setup:</strong> {{ $b->setup_type === 'makeup' ? 'Make-up Chair' : 'Hair Stylist Chair' }}</small>
+                                                @if($b->isStudioHire())
+                                                    <span class="badge text-white" style="background:#461111;">Full Studio Hire</span>
+                                                    <br><small class="text-muted">Exclusive Space</small>
+                                                @else
+                                                    @forelse($b->chairs as $c)
+                                                        <span class="badge bg-light text-dark border">{{ $c->name }}</span>
+                                                    @empty
+                                                        <span class="text-muted">—</span>
+                                                    @endforelse
+                                                    @if($b->setup_type && $b->setup_type !== 'any')
+                                                        <br><small class="text-muted"><strong>Setup:</strong> {{ $b->setup_type === 'makeup' ? 'Make-up Chair' : 'Hair Stylist Chair' }}</small>
+                                                    @endif
                                                 @endif
                                             </td>
                                             <td>
@@ -262,6 +278,72 @@
         </div>
     </div>
 </div>
+
+@if(auth()->user()?->canManageChairBookings())
+<div class="modal fade" id="studioHireModal" tabindex="-1" aria-labelledby="studioHireModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content" style="border-radius:12px; border:1px solid #eae2d5;">
+            <div class="modal-header" style="background:#faf8f5; border-bottom:1px solid #eae2d5;">
+                <h5 class="modal-title fw-bold" id="studioHireModalLabel">Create Exclusive Full Studio Hire</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" action="{{ route('bookings.studio_hire.store') }}">
+                @csrf
+                <div class="modal-body">
+                    <div class="alert alert-light border small mb-3">
+                        <i class="fe fe-info"></i> Full Studio Hire blocks <strong>all chairs</strong> for the selected time window and cannot overlap any existing chair booking.
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Customer / Organiser Name *</label>
+                            <input type="text" name="customer_name" class="form-control" required value="{{ old('customer_name') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Email Address *</label>
+                            <input type="email" name="customer_email" class="form-control" required value="{{ old('customer_email') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Phone Number</label>
+                            <input type="text" name="customer_phone" class="form-control" value="{{ old('customer_phone') }}">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">Start Date *</label>
+                            <input type="date" name="start_date" class="form-control" required value="{{ old('start_date', now()->toDateString()) }}">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">Start Time *</label>
+                            <input type="time" name="start_time" class="form-control" required value="{{ old('start_time', '09:00') }}">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">End Date *</label>
+                            <input type="date" name="end_date" class="form-control" required value="{{ old('end_date', now()->toDateString()) }}">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">End Time *</label>
+                            <input type="time" name="end_time" class="form-control" required value="{{ old('end_time', '17:00') }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Total Studio Hire Fee (£) *</label>
+                            <input type="number" step="0.01" min="0" name="total_amount" class="form-control" required value="{{ old('total_amount', '500.00') }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Payment Status *</label>
+                            <select name="payment_status" class="form-select" required>
+                                <option value="confirmed">Paid &amp; Confirmed</option>
+                                <option value="pending_payment">Pending Payment (Customer Pay Link)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer" style="border-top:1px solid #eae2d5;">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-dark px-4">Create Studio Hire</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endif
 @endsection
 
 @section('JScript')

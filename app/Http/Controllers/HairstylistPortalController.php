@@ -420,6 +420,10 @@ class HairstylistPortalController extends Controller
         
         if (empty($assignedChairs)) return false;
 
+        if (Booking::hasStudioHireConflict($start, $end, session('stylist_booking.amend_booking_id'))) {
+            return false;
+        }
+
         $durationPerChair = ceil(session('stylist_booking.duration') / count($assignedChairs));
         $currentStart = $start->copy();
 
@@ -981,24 +985,29 @@ class HairstylistPortalController extends Controller
         $now = now();
         $amendBookingId = session('stylist_booking.amend_booking_id');
 
-        $overlappingBookings = DB::table('booking_chairs')
-            ->join('bookings', 'booking_chairs.booking_id', '=', 'bookings.id')
-            ->where(function($query) use ($now) {
-                $query->where('bookings.status', 'confirmed')
-                      ->orWhere('bookings.status', 'pending_approval')
-                      ->orWhere(function($q) use ($now) {
-                          $q->where('bookings.status', 'pending_payment')
-                            ->where('bookings.expires_at', '>', $now);
-                      });
-            })
-            ->when($amendBookingId, function ($q) use ($amendBookingId) {
-                $q->where('bookings.id', '!=', $amendBookingId);
-            })
-            ->where('booking_chairs.start_time', '<', $end)
-            ->where('booking_chairs.end_time', '>', $start)
-            ->get(['booking_chairs.*']);
+        if (Booking::hasStudioHireConflict($start, $end, $amendBookingId)) {
+            $busyChairIds = $allChairs->pluck('id')->toArray();
+            $overlappingBookings = collect();
+        } else {
+            $overlappingBookings = DB::table('booking_chairs')
+                ->join('bookings', 'booking_chairs.booking_id', '=', 'bookings.id')
+                ->where(function($query) use ($now) {
+                    $query->where('bookings.status', 'confirmed')
+                          ->orWhere('bookings.status', 'pending_approval')
+                          ->orWhere(function($q) use ($now) {
+                              $q->where('bookings.status', 'pending_payment')
+                                ->where('bookings.expires_at', '>', $now);
+                          });
+                })
+                ->when($amendBookingId, function ($q) use ($amendBookingId) {
+                    $q->where('bookings.id', '!=', $amendBookingId);
+                })
+                ->where('booking_chairs.start_time', '<', $end)
+                ->where('booking_chairs.end_time', '>', $start)
+                ->get(['booking_chairs.*']);
 
-        $busyChairIds = $overlappingBookings->pluck('chair_id')->unique()->toArray();
+            $busyChairIds = $overlappingBookings->pluck('chair_id')->unique()->toArray();
+        }
 
         $freeChairs = $allChairs->whereNotIn('id', $busyChairIds)->values();
 
@@ -1061,6 +1070,13 @@ class HairstylistPortalController extends Controller
         while (true) {
             $nextSlot->addMinutes(30);
             $nextEnd = $nextSlot->copy()->addHours($durationHours);
+
+            if (Booking::hasStudioHireConflict($nextSlot, $nextEnd, $amendBookingId)) {
+                if ($nextSlot->diffInDays($start) > 7) {
+                    return ['status' => 'unavailable'];
+                }
+                continue;
+            }
 
             $futureOverlaps = DB::table('booking_chairs')
                 ->join('bookings', 'booking_chairs.booking_id', '=', 'bookings.id')

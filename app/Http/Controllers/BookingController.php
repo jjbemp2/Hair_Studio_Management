@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\User;
 use App\Services\BookingCancellationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class BookingController extends Controller
 
         $dateMode = Booking::resolveDateMode($request->input('date_mode'));
         $dateColumn = Booking::dateColumnForMode($dateMode);
+        $bookingType = $request->input('booking_type', 'all');
         $startDate = $request->input('start_date');
         $endDate = $request->input('end_date');
 
@@ -27,7 +29,8 @@ class BookingController extends Controller
             ->with([
                 'user:id,name,email',
                 'chairs:id,name',
-            ]);
+            ])
+            ->ofType($bookingType);
 
         if ($startDate || $endDate) {
             if ($dateMode === Booking::DATE_MODE_PAYMENT) {
@@ -48,7 +51,68 @@ class BookingController extends Controller
             ->limit(500)
             ->get();
 
-        return view('admin.bookings.index', compact('bookings', 'dateMode', 'startDate', 'endDate'));
+        return view('admin.bookings.index', compact('bookings', 'dateMode', 'bookingType', 'startDate', 'endDate'));
+    }
+
+    /**
+     * Create an exclusive Full Studio Hire booking from Admin Panel.
+     */
+    public function storeStudioHire(Request $request)
+    {
+        $user = $request->user();
+        if (!$user || !$user->canManageChairBookings()) {
+            abort(403, 'You do not have permission to create studio hire bookings.');
+        }
+
+        $validated = $request->validate([
+            'customer_name' => 'required|string|max:255',
+            'customer_email' => 'required|email|max:255',
+            'customer_phone' => 'nullable|string|max:30',
+            'start_date' => 'required|date',
+            'start_time' => 'required',
+            'end_date' => 'required|date|after_or_equal:start_date',
+            'end_time' => 'required',
+            'total_amount' => 'required|numeric|min:0',
+            'payment_status' => 'required|in:confirmed,pending_payment',
+        ]);
+
+        $tz = config('app.timezone');
+        $start = Carbon::parse($validated['start_date'] . ' ' . $validated['start_time'], $tz);
+        $end = Carbon::parse($validated['end_date'] . ' ' . $validated['end_time'], $tz);
+
+        if ($end->lte($start)) {
+            return back()->withInput()->with('error', 'End date/time must be after start date/time.');
+        }
+
+        if (Booking::hasAnyChairOrStudioConflict($start, $end)) {
+            return back()->withInput()->with(
+                'error',
+                'Cannot create Full Studio Hire: one or more chairs (or another studio hire) are already booked during this time slot.'
+            );
+        }
+
+        $durationHours = max(1, (int) ceil($start->diffInMinutes($end) / 60));
+        $linkedUser = User::whereRaw('LOWER(email) = ?', [strtolower(trim($validated['customer_email']))])->first();
+        $isPaid = $validated['payment_status'] === 'confirmed';
+
+        $booking = Booking::create([
+            'user_id' => $linkedUser?->id,
+            'guest_name' => $linkedUser ? null : $validated['customer_name'],
+            'guest_email' => $linkedUser ? null : $validated['customer_email'],
+            'guest_phone' => $linkedUser ? null : ($validated['customer_phone'] ?? null),
+            'start_datetime' => $start,
+            'end_datetime' => $end,
+            'duration_hours' => $durationHours,
+            'total_amount' => (float) $validated['total_amount'],
+            'status' => $validated['payment_status'],
+            'booking_type' => Booking::BOOKING_TYPE_STUDIO,
+            'paid_at' => $isPaid ? now() : null,
+            'expires_at' => $isPaid ? null : now()->addHours(24),
+        ]);
+
+        return redirect()
+            ->route('bookings.show', $booking->id)
+            ->with('success', 'Exclusive Full Studio Hire #' . $booking->id . ' created successfully.');
     }
 
     /**

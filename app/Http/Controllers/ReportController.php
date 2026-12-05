@@ -16,6 +16,9 @@ class ReportController extends Controller
     {
         $dateMode = Booking::resolveDateMode($request->input('date_mode'));
         $dateColumn = Booking::dateColumnForMode($dateMode);
+        $bookingType = in_array($request->input('booking_type'), [Booking::BOOKING_TYPE_CHAIR, Booking::BOOKING_TYPE_STUDIO], true)
+            ? $request->input('booking_type')
+            : 'all';
         $filter = $request->input('filter');
 
         if ($filter) {
@@ -53,27 +56,48 @@ class ReportController extends Controller
             return $this->exportCustomersCsv($customerBreakdown, $startDate, $endDate, $dateMode);
         }
 
-        // 1. Core Metrics (filtered by active date mode: usage vs payment)
-        $totalBookings = Booking::inDateRange($startDate, $endDate, $dateMode)->count();
+        // 1. Core Metrics (filtered by active date mode + booking_type)
+        $totalBookings = Booking::inDateRange($startDate, $endDate, $dateMode)->ofType($bookingType)->count();
 
         $totalRevenue = (float) Booking::inDateRange($startDate, $endDate, $dateMode)
+            ->ofType($bookingType)
             ->revenueEligible()
             ->sum('total_amount');
 
         $totalDiscounts = (float) Booking::inDateRange($startDate, $endDate, $dateMode)
+            ->ofType($bookingType)
             ->whereNotNull('coupon_code')
             ->sum('discount_amount');
 
+        // Separate Chair vs Full Studio Hire totals
+        $chairBookingsCount = Booking::inDateRange($startDate, $endDate, $dateMode)
+            ->ofType(Booking::BOOKING_TYPE_CHAIR)
+            ->count();
+        $chairRevenue = (float) Booking::inDateRange($startDate, $endDate, $dateMode)
+            ->ofType(Booking::BOOKING_TYPE_CHAIR)
+            ->revenueEligible()
+            ->sum('total_amount');
+
+        $studioBookingsCount = Booking::inDateRange($startDate, $endDate, $dateMode)
+            ->ofType(Booking::BOOKING_TYPE_STUDIO)
+            ->count();
+        $studioRevenue = (float) Booking::inDateRange($startDate, $endDate, $dateMode)
+            ->ofType(Booking::BOOKING_TYPE_STUDIO)
+            ->revenueEligible()
+            ->sum('total_amount');
+
         // Side-by-side comparison across both date modes for the selected range
         $paymentDateRevenue = (float) Booking::inDateRange($startDate, $endDate, Booking::DATE_MODE_PAYMENT)
+            ->ofType($bookingType)
             ->revenueEligible()
             ->sum('total_amount');
-        $paymentDateBookingsCount = Booking::inDateRange($startDate, $endDate, Booking::DATE_MODE_PAYMENT)->count();
+        $paymentDateBookingsCount = Booking::inDateRange($startDate, $endDate, Booking::DATE_MODE_PAYMENT)->ofType($bookingType)->count();
 
         $usageDateRevenue = (float) Booking::inDateRange($startDate, $endDate, Booking::DATE_MODE_USAGE)
+            ->ofType($bookingType)
             ->revenueEligible()
             ->sum('total_amount');
-        $usageDateBookingsCount = Booking::inDateRange($startDate, $endDate, Booking::DATE_MODE_USAGE)->count();
+        $usageDateBookingsCount = Booking::inDateRange($startDate, $endDate, Booking::DATE_MODE_USAGE)->ofType($bookingType)->count();
 
         // 2. Revenue Trends (both Payment Date & Actual Usage Date)
         $usageTrends = $this->dailyRevenueMap($startDate, $endDate, Booking::DATE_MODE_USAGE);
@@ -152,6 +176,7 @@ class ReportController extends Controller
         // 8. Detailed Chair Bookings Ledger (shows both Payment Date & Actual Usage Date)
         $bookings = Booking::with(['user:id,name,email', 'chairs:id,name'])
             ->inDateRange($startDate, $endDate, $dateMode)
+            ->ofType($bookingType)
             ->orderByDesc($dateColumn)
             ->orderByDesc('id')
             ->limit(500)
@@ -227,11 +252,16 @@ class ReportController extends Controller
 
         return view('admin.reports.index', compact(
             'dateMode',
+            'bookingType',
             'startDate',
             'endDate',
             'totalBookings',
             'totalRevenue',
             'totalDiscounts',
+            'chairBookingsCount',
+            'chairRevenue',
+            'studioBookingsCount',
+            'studioRevenue',
             'paymentDateRevenue',
             'paymentDateBookingsCount',
             'usageDateRevenue',

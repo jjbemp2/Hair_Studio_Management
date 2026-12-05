@@ -11,6 +11,9 @@ class Booking extends Model
     public const DATE_MODE_USAGE = 'usage';
     public const DATE_MODE_PAYMENT = 'payment';
 
+    public const BOOKING_TYPE_CHAIR = 'chair';
+    public const BOOKING_TYPE_STUDIO = 'studio_hire';
+
     protected $fillable = [
         'user_id',
         'guest_name',
@@ -27,6 +30,7 @@ class Booking extends Model
         'refunded_amount',
         'refunded_at',
         'status',
+        'booking_type',
         'is_amendment',
         'setup_type',
         'consent_photography',
@@ -83,6 +87,63 @@ class Booking extends Model
     public function scopeRevenueEligible(Builder $query): Builder
     {
         return $query->whereIn('status', ['confirmed', 'completed']);
+    }
+
+    public function scopeOfType(Builder $query, ?string $type): Builder
+    {
+        if (in_array($type, [self::BOOKING_TYPE_CHAIR, self::BOOKING_TYPE_STUDIO], true)) {
+            return $query->where('booking_type', $type);
+        }
+
+        return $query;
+    }
+
+    public function isStudioHire(): bool
+    {
+        return $this->booking_type === self::BOOKING_TYPE_STUDIO;
+    }
+
+    /**
+     * Active bookings that block capacity (confirmed, pending_approval, or unexpired pending_payment).
+     */
+    public function scopeActiveBlocking(Builder $query): Builder
+    {
+        $now = now();
+
+        return $query->where(function (Builder $q) use ($now) {
+            $q->whereIn('status', ['confirmed', 'pending_approval'])
+              ->orWhere(function (Builder $sub) use ($now) {
+                  $sub->where('status', 'pending_payment')
+                      ->where('expires_at', '>', $now);
+              });
+        });
+    }
+
+    /**
+     * Check if an exclusive Full Studio Hire overlaps the given window.
+     */
+    public static function hasStudioHireConflict(Carbon $start, Carbon $end, ?int $ignoreBookingId = null): bool
+    {
+        return self::query()
+            ->where('booking_type', self::BOOKING_TYPE_STUDIO)
+            ->activeBlocking()
+            ->when($ignoreBookingId, fn (Builder $q) => $q->where('id', '!=', $ignoreBookingId))
+            ->where('start_datetime', '<', $end)
+            ->where('end_datetime', '>', $start)
+            ->exists();
+    }
+
+    /**
+     * Check if ANY chair booking or studio hire overlaps the given window.
+     */
+    public static function hasAnyChairOrStudioConflict(Carbon $start, Carbon $end, ?int $ignoreBookingId = null): bool
+    {
+        return self::query()
+            ->activeBlocking()
+            ->when($ignoreBookingId, fn (Builder $q) => $q->where('id', '!=', $ignoreBookingId))
+            ->where('start_datetime', '<', $end)
+            ->where('end_datetime', '>', $start)
+            ->exists();
     }
 
     public function user()

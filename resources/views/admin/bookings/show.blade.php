@@ -408,6 +408,9 @@
             <div class="rf-hero">
                 <div class="rf-hero-main">
                     <span class="rf-status {{ $statusClass }}">{{ str_replace('_', ' ', $statusKey) }}</span>
+                    @if($booking->isStudioHire())
+                        <span class="rf-status ms-1" style="background:#461111; border-color:#461111; color:#fff;">Exclusive Full Studio Hire</span>
+                    @endif
                     <h2 class="rf-ref">#{{ $booking->id }}</h2>
                     <p class="rf-customer">{{ $customerName }}</p>
                     <p class="rf-meta">{{ $customerEmail }} · {{ $customerPhone }}</p>
@@ -451,15 +454,19 @@
                                 <span class="v">{{ $booking->duration_hours }} hours</span>
                             </div>
                             <div class="rf-row">
-                                <span class="k">Chair(s)</span>
+                                <span class="k">{{ $booking->isStudioHire() ? 'Space' : 'Chair(s)' }}</span>
                                 <span class="v">
-                                    <span class="rf-chairs">
-                                        @forelse($booking->chairs as $c)
-                                            <span class="rf-chair-pill">{{ $c->name }}</span>
-                                        @empty
-                                            <span>—</span>
-                                        @endforelse
-                                    </span>
+                                    @if($booking->isStudioHire())
+                                        <span class="rf-chair-pill" style="background:#461111; color:#fff; border-color:#461111;">Full Studio (Exclusive)</span>
+                                    @else
+                                        <span class="rf-chairs">
+                                            @forelse($booking->chairs as $c)
+                                                <span class="rf-chair-pill">{{ $c->name }}</span>
+                                            @empty
+                                                <span>—</span>
+                                            @endforelse
+                                        </span>
+                                    @endif
                                 </span>
                             </div>
                             <div class="rf-row">

@@ -147,6 +147,14 @@
 
             <form method="GET" action="{{ route('reports.index') }}" class="row g-3 align-items-end">
                 <input type="hidden" name="date_mode" value="{{ $dateMode }}">
+                <div class="col-md-2">
+                    <label class="form-label mb-1" style="font-size:0.75rem; font-weight:700; color:#8c7e6c; text-transform:uppercase; letter-spacing:0.5px;">Booking Type</label>
+                    <select name="booking_type" class="form-select">
+                        <option value="all" {{ ($bookingType ?? 'all') === 'all' ? 'selected' : '' }}>All</option>
+                        <option value="chair" {{ ($bookingType ?? 'all') === 'chair' ? 'selected' : '' }}>Chair Bookings</option>
+                        <option value="studio_hire" {{ ($bookingType ?? 'all') === 'studio_hire' ? 'selected' : '' }}>Full Studio Hire</option>
+                    </select>
+                </div>
                 <div class="col-md-3">
                     <label class="form-label mb-1" style="font-size:0.75rem; font-weight:700; color:#8c7e6c; text-transform:uppercase; letter-spacing:0.5px;">From Date</label>
                     <input type="date" name="start_date" class="form-control" value="{{ request('start_date', $startDate->format('Y-m-d')) }}">
@@ -155,11 +163,11 @@
                     <label class="form-label mb-1" style="font-size:0.75rem; font-weight:700; color:#8c7e6c; text-transform:uppercase; letter-spacing:0.5px;">To Date</label>
                     <input type="date" name="end_date" class="form-control" value="{{ request('end_date', $endDate->format('Y-m-d')) }}">
                 </div>
-                <div class="col-md-6 d-flex flex-wrap gap-2 justify-content-md-end">
+                <div class="col-md-4 d-flex flex-wrap gap-2 justify-content-md-end">
                     <button type="submit" class="btn px-4" style="background:#121212; color:#fff; font-weight:600; border-radius:8px; height:40px;">
                         Generate Report
                     </button>
-                    <a href="{{ route('reports.index', ['date_mode' => $dateMode, 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d'), 'export' => 'csv']) }}"
+                    <a href="{{ route('reports.index', ['date_mode' => $dateMode, 'booking_type' => $bookingType ?? 'all', 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d'), 'export' => 'csv']) }}"
                        class="btn btn-outline-dark d-inline-flex align-items-center gap-2 px-3" style="border-radius:8px; font-weight:600; height:40px;">
                         <i class="fe fe-download"></i> Export CSV
                     </a>
@@ -207,6 +215,30 @@
                     <div class="kpi-value">£{{ number_format($totalDiscounts, 2) }}</div>
                     <div class="kpi-label">Discounts Given</div>
                     <div class="kpi-sub">{{ $startDate->format('d M') }} – {{ $endDate->format('d M Y') }}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SEPARATE REPORTING: CHAIR BOOKINGS VS FULL STUDIO HIRE -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-6">
+                <div class="kpi-card d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="kpi-label">Chair Bookings</div>
+                        <div class="kpi-value" style="font-size:1.6rem;">£{{ number_format($chairRevenue, 2) }}</div>
+                        <div class="kpi-sub">{{ $chairBookingsCount }} chair booking(s)</div>
+                    </div>
+                    <a href="{{ route('reports.index', ['date_mode' => $dateMode, 'booking_type' => 'chair', 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d')]) }}" class="btn btn-sm btn-outline-dark">Filter Chairs</a>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="kpi-card d-flex justify-content-between align-items-center" style="border-left: 4px solid #461111;">
+                    <div>
+                        <div class="kpi-label">Full Studio Hire (Exclusive)</div>
+                        <div class="kpi-value" style="font-size:1.6rem;">£{{ number_format($studioRevenue, 2) }}</div>
+                        <div class="kpi-sub">{{ $studioBookingsCount }} exclusive studio booking(s)</div>
+                    </div>
+                    <a href="{{ route('reports.index', ['date_mode' => $dateMode, 'booking_type' => 'studio_hire', 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d')]) }}" class="btn btn-sm btn-outline-dark">Filter Studio</a>
                 </div>
             </div>
         </div>
@@ -464,11 +496,15 @@
                                                 @endif
                                             </td>
                                             <td>
-                                                @forelse($booking->chairs as $chair)
-                                                    <span class="badge bg-light text-dark border">{{ $chair->name }}</span>
-                                                @empty
-                                                    <span class="text-muted">—</span>
-                                                @endforelse
+                                                @if($booking->isStudioHire())
+                                                    <span class="badge text-white" style="background:#461111;">Full Studio Hire</span>
+                                                @else
+                                                    @forelse($booking->chairs as $chair)
+                                                        <span class="badge bg-light text-dark border">{{ $chair->name }}</span>
+                                                    @empty
+                                                        <span class="text-muted">—</span>
+                                                    @endforelse
+                                                @endif
                                             </td>
                                             <td>
                                                 @if($booking->paid_at)

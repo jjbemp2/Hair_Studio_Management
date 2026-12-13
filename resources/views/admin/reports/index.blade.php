@@ -191,7 +191,12 @@
                     </div>
                     <div class="kpi-value">£{{ number_format($paymentDateRevenue, 2) }}</div>
                     <div class="kpi-label">Revenue (Payment Date)</div>
-                    <div class="kpi-sub">{{ $paymentDateBookingsCount }} booking(s) paid in range</div>
+                    <div class="kpi-sub">
+                        {{ $paymentDateBookingsCount }} booking(s)
+                        @if(($packageSalesCount ?? 0) > 0)
+                            + {{ $packageSalesCount }} package(s) (£{{ number_format($packageSalesRevenue, 2) }})
+                        @endif
+                    </div>
                 </div>
             </div>
             <div class="col-lg-3 col-md-6 mb-4 mb-lg-0">
@@ -274,7 +279,7 @@
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <div>
                         <h4 class="fw-bold mb-0">Chair Hours &amp; Utilisation ({{ $operatingHours }}-Hour Operating Day)</h4>
-                        <small class="text-muted">Total Chair Hours Booked: <strong>{{ $totalChairHoursBooked }} hrs</strong> · Overall Utilisation: <strong>{{ $overallUtilisationPct }}%</strong></small>
+                        <small class="text-muted">Total Chair Hours Booked: <strong>{{ $totalChairHoursBooked }} hrs</strong> · Overall Utilisation: <strong>{{ $overallUtilisationPct }}%</strong> ({{ $activeChairsCount ?? 7 }} active chairs)</small>
                     </div>
                     <div class="date-mode-pills">
                         <a href="{{ route('reports.index', array_merge(request()->query(), ['operating_hours' => 12, 'start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d')])) }}"

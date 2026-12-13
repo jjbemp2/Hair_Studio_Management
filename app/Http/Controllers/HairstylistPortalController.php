@@ -580,7 +580,7 @@ class HairstylistPortalController extends Controller
         }
 
         session([
-            'stylist_booking.final_total' => 0,
+            'stylist_booking.final_total' => max(0, round($total, 2)),
             'stylist_booking.package_hours_used' => $packageHoursUsed,
         ]);
     }

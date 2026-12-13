@@ -87,11 +87,19 @@ class ReportController extends Controller
             ->revenueEligible()
             ->sum('total_amount');
 
+        // Package / Bundle sales in range (cash received on created_at)
+        $packageSalesCount = $bookingType === Booking::BOOKING_TYPE_STUDIO
+            ? 0
+            : UserPackage::whereBetween('created_at', [$startDate, $endDate])->count();
+        $packageSalesRevenue = $bookingType === Booking::BOOKING_TYPE_STUDIO
+            ? 0.0
+            : (float) UserPackage::whereBetween('created_at', [$startDate, $endDate])->sum('price_paid');
+
         // Side-by-side comparison across both date modes for the selected range
         $paymentDateRevenue = (float) Booking::inDateRange($startDate, $endDate, Booking::DATE_MODE_PAYMENT)
             ->ofType($bookingType)
             ->revenueEligible()
-            ->sum('total_amount');
+            ->sum('total_amount') + $packageSalesRevenue;
         $paymentDateBookingsCount = Booking::inDateRange($startDate, $endDate, Booking::DATE_MODE_PAYMENT)->ofType($bookingType)->count();
 
         $usageDateRevenue = (float) Booking::inDateRange($startDate, $endDate, Booking::DATE_MODE_USAGE)
@@ -103,6 +111,13 @@ class ReportController extends Controller
         // 2. Revenue Trends (both Payment Date & Actual Usage Date)
         $usageTrends = $this->dailyRevenueMap($startDate, $endDate, Booking::DATE_MODE_USAGE);
         $paymentTrends = $this->dailyRevenueMap($startDate, $endDate, Booking::DATE_MODE_PAYMENT);
+        $packageTrends = $bookingType === Booking::BOOKING_TYPE_STUDIO
+            ? []
+            : UserPackage::whereBetween('created_at', [$startDate, $endDate])
+                ->select(DB::raw('DATE(created_at) as date'), DB::raw('SUM(price_paid) as revenue'))
+                ->groupBy('date')
+                ->pluck('revenue', 'date')
+                ->toArray();
 
         $trendDates = [];
         $trendRevenues = [];
@@ -117,7 +132,8 @@ class ReportController extends Controller
             $trendDates[] = $currentDate->format('M d');
 
             $usageVal = isset($usageTrends[$dateString]) ? (float) $usageTrends[$dateString] : 0.0;
-            $paymentVal = isset($paymentTrends[$dateString]) ? (float) $paymentTrends[$dateString] : 0.0;
+            $paymentVal = (isset($paymentTrends[$dateString]) ? (float) $paymentTrends[$dateString] : 0.0)
+                + (isset($packageTrends[$dateString]) ? (float) $packageTrends[$dateString] : 0.0);
 
             $trendUsageRevenues[] = $usageVal;
             $trendPaymentRevenues[] = $paymentVal;
@@ -252,6 +268,7 @@ class ReportController extends Controller
             ->count();
 
         // 10. Weekly & Monthly Chair Hours Booked + Utilisation Rates (12h vs 24h)
+        $activeChairsCount = max(1, Chair::where('status', '!=', 'maintenance')->count());
         [$weeklyUtilisation, $monthlyUtilisation, $totalChairHoursBooked, $overallUtilisationPct] =
             $this->buildChairUtilisationBreakdown($startDate, $endDate, $dateMode, $operatingHours);
 
@@ -268,6 +285,9 @@ class ReportController extends Controller
             'chairRevenue',
             'studioBookingsCount',
             'studioRevenue',
+            'packageSalesCount',
+            'packageSalesRevenue',
+            'activeChairsCount',
             'paymentDateRevenue',
             'paymentDateBookingsCount',
             'usageDateRevenue',
